@@ -45,6 +45,7 @@ _IDENT_RE = re.compile(SAFE_IDENT_RE)
 class VerifyResult:
     valid: bool
     error_code: Optional[str] = None
+    policy_reason: Optional[str] = None
     reason_internal: str = ""
     checked_entities: List[str] = field(default_factory=list)
     output_schema: List[Dict[str, str]] = field(default_factory=list)
@@ -57,25 +58,25 @@ def verify_sql_plan(
     max_limit: int = 500,
 ) -> VerifyResult:
     if not sql or not isinstance(sql, str) or len(sql) > 8000:
-        return VerifyResult(False, "SYNTAX_ERROR", "Empty or oversized SQL")
+        return VerifyResult(False, "SYNTAX_ERROR", None, "Empty or oversized SQL")
 
     try:
         statements = sqlglot.parse(sql, read="postgres")
     except Exception as exc:
-        return VerifyResult(False, "SYNTAX_ERROR", f"Parse failed: {exc}")
+        return VerifyResult(False, "SYNTAX_ERROR", None, f"Parse failed: {exc}")
 
     statements = [s for s in statements if s is not None]
     if len(statements) != 1:
-        return VerifyResult(False, "POLICY_DENIED", "Only a single SELECT statement is allowed")
+        return VerifyResult(False, "POLICY_DENIED", "MULTI_STATEMENT", "Only a single SELECT statement is allowed")
 
     root = statements[0]
     if not isinstance(root, exp.Select):
-        return VerifyResult(False, "POLICY_DENIED", f"Top-level statement {type(root).__name__} denied")
+        return VerifyResult(False, "POLICY_DENIED", "NON_SELECT", f"Top-level statement {type(root).__name__} denied")
 
     # Block WITH RECURSIVE
     for cte_with in root.find_all(exp.With):
         if cte_with.args.get("recursive"):
-            return VerifyResult(False, "POLICY_DENIED", "WITH RECURSIVE denied")
+            return VerifyResult(False, "POLICY_DENIED", "RECURSIVE_CTE", "WITH RECURSIVE denied")
 
     # Collect CTE names so they aren't flagged as unknown tables
     cte_names: Set[str] = set()
@@ -94,7 +95,7 @@ def verify_sql_plan(
         # Allow COUNT(*) only
         for star in root.find_all(exp.Star):
             if not isinstance(star.parent, exp.Count):
-                return VerifyResult(False, "POLICY_DENIED", "SELECT * is not permitted; name columns explicitly")
+                return VerifyResult(False, "POLICY_DENIED", "SELECT_STAR", "SELECT * is not permitted; name columns explicitly")
 
     # Validate tables & build alias -> entity map
     alias_to_entity: Dict[str, str] = {}
@@ -103,20 +104,20 @@ def verify_sql_plan(
         schema_name = (tbl.db or "").lower()
         table_name = (tbl.name or "").lower()
         if schema_name and schema_name not in ("public", ""):
-            return VerifyResult(False, "POLICY_DENIED", f"Non-public schema '{schema_name}' denied")
+            return VerifyResult(False, "POLICY_DENIED", "SYSTEM_CATALOG", f"Non-public schema '{schema_name}' denied")
         if table_name in cte_names:
             alias_to_entity[(tbl.alias or table_name).lower()] = "__cte__"
             continue
         if table_name not in entities_map:
             if table_name.startswith("pg_") or table_name in ("information_schema",):
-                return VerifyResult(False, "POLICY_DENIED", f"System catalog '{table_name}' denied")
-            return VerifyResult(False, "UNKNOWN_ENTITY", f"Entity '{table_name}' not in allowlist")
+                return VerifyResult(False, "POLICY_DENIED", "SYSTEM_CATALOG", f"System catalog '{table_name}' denied")
+            return VerifyResult(False, "UNKNOWN_ENTITY", None, f"Entity '{table_name}' not in allowlist")
         checked_entities.add(table_name)
         alias_to_entity[(tbl.alias or table_name).lower()] = table_name
         alias_to_entity[table_name] = table_name
 
     if not checked_entities:
-        return VerifyResult(False, "POLICY_DENIED", "Query must reference at least one allowlisted entity")
+        return VerifyResult(False, "POLICY_DENIED", "SYSTEM_CATALOG", "Query must reference at least one allowlisted entity")
 
     # Validate functions against strict allowlist (skip logical/comparison operators)
     for fn in root.find_all(exp.Func):
@@ -126,7 +127,7 @@ def verify_sql_plan(
         if isinstance(fn, exp.Anonymous):
             fname = (fn.name or "").lower()
         if fname and fname not in ALLOWED_FUNCTIONS:
-            return VerifyResult(False, "POLICY_DENIED", f"Function '{fname}' not in allowlist")
+            return VerifyResult(False, "POLICY_DENIED", "DISALLOWED_FUNCTION", f"Function '{fname}' not in allowlist")
 
     # Helper to resolve column metadata
     def resolve_col(col: exp.Column) -> Optional[Dict[str, Any]]:
@@ -155,7 +156,7 @@ def verify_sql_plan(
             proj_aliases = {e.alias.lower() for e in root.expressions if e.alias}
             if (col.name or "").lower() in proj_aliases and not col.table:
                 continue
-            return VerifyResult(False, "UNKNOWN_FIELD", f"Unknown column '{col.sql()}'")
+            return VerifyResult(False, "UNKNOWN_FIELD", None, f"Unknown column '{col.sql()}'")
 
         sens = meta.get("sensitivity", "restricted")
         if sens in RESTRICTED_SENSITIVITIES:
@@ -163,41 +164,48 @@ def verify_sql_plan(
             return VerifyResult(
                 False,
                 "CONSENT_REQUIRED" if sens in ("pii_direct", "phi_clinical") else "POLICY_DENIED",
+                "RESTRICTED_FIELD",
                 f"Column '{col.sql()}' has sensitivity '{sens}' (blocked without consent)",
             )
 
     # Validate LIMIT <= max_limit
     limit_node = root.args.get("limit")
     if limit_node is None:
-        return VerifyResult(False, "POLICY_DENIED", f"Explicit LIMIT <= {max_limit} is required")
+        return VerifyResult(False, "POLICY_DENIED", "MISSING_LIMIT", f"Explicit LIMIT <= {max_limit} is required")
     try:
         lim_val = int(limit_node.expression.name)
     except Exception:
-        return VerifyResult(False, "POLICY_DENIED", "LIMIT must be a static integer literal")
+        return VerifyResult(False, "POLICY_DENIED", "LIMIT_OUT_OF_BOUNDS", "LIMIT must be a static integer literal")
     if lim_val < 1 or lim_val > max_limit:
-        return VerifyResult(False, "POLICY_DENIED", f"LIMIT {lim_val} out of bounds [1..{max_limit}]")
+        return VerifyResult(False, "POLICY_DENIED", "LIMIT_OUT_OF_BOUNDS", f"LIMIT {lim_val} out of bounds [1..{max_limit}]")
 
-    # Validate output projection names against ^[a-z_][a-z0-9_]{0,63}$
+    # Validate output projection names against ^[a-z_][a-z0-9_]{0,63}$ & unwrap exp.Alias for exact types
     output_schema: List[Dict[str, str]] = []
     for proj in root.expressions:
         alias = (proj.alias or "").lower()
-        if not alias and isinstance(proj, exp.Column):
-            alias = (proj.name or "").lower()
+        inner = proj.this if isinstance(proj, exp.Alias) else proj
+        if not alias and isinstance(inner, exp.Column):
+            alias = (inner.name or "").lower()
         if not alias or not _IDENT_RE.match(alias):
             return VerifyResult(
                 False,
                 "POLICY_DENIED",
+                "UNSAFE_ALIAS",
                 f"Output column '{proj.sql()}' must have a safe snake_case alias matching {SAFE_IDENT_RE}",
             )
         col_type = "utf8"
-        if isinstance(proj, exp.Column):
-            meta = resolve_col(proj)
+        if isinstance(inner, exp.Column):
+            meta = resolve_col(inner)
             if meta:
                 col_type = meta.get("type", "utf8")
-        elif isinstance(proj, exp.Alias) and isinstance(proj.this, (exp.Count,)):
+        elif isinstance(inner, exp.Count):
             col_type = "int64"
-        elif isinstance(proj, exp.Alias) and isinstance(proj.this, (exp.Sum, exp.Avg, exp.Round)):
+        elif isinstance(inner, (exp.Sum, exp.Avg, exp.Round)):
             col_type = "float64"
+        elif isinstance(inner, (exp.Max, exp.Min)) and isinstance(inner.this, exp.Column):
+            meta = resolve_col(inner.this)
+            if meta:
+                col_type = meta.get("type", "utf8")
         output_schema.append({"name": alias, "type": col_type})
 
     return VerifyResult(

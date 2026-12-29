@@ -190,17 +190,24 @@ class MSPServer:
         payload = {
             "valid": vr.valid,
             "errorCode": vr.error_code,
+            "policyReason": vr.policy_reason,
             "checkedEntities": vr.checked_entities,
             "outputSchema": vr.output_schema if vr.valid else [],
             "dataEgressBytes": 0,
         }
         return validate_egress("plan/verify", payload)
 
-    def _error_receipt(self, error_code: str) -> Dict[str, Any]:
+    def _error_receipt(self, error_code: str, policy_reason: Optional[str] = None) -> Dict[str, Any]:
         code = STRUCTURAL_ERROR_CODES.get(error_code, -32028)
         return validate_egress(
             "error",
-            {"status": "error", "code": code, "errorCode": error_code, "dataEgressBytes": 0},
+            {
+                "status": "error",
+                "code": code,
+                "errorCode": error_code,
+                "policyReason": policy_reason,
+                "dataEgressBytes": 0,
+            },
         )
 
     def _render_human_html(
@@ -243,7 +250,7 @@ th{{background:#1b5e46;color:#fff;}}
         ir = self.describe_structure()
         vr = verify_sql_plan(sql, ir, max_limit=int(self.policy.get("maxLimit", 500)))
         if not vr.valid:
-            return self._error_receipt(vr.error_code or "POLICY_DENIED")
+            return self._error_receipt(vr.error_code or "POLICY_DENIED", vr.policy_reason)
 
         run_id = f"run_{uuid.uuid4()}"
         t0 = time.perf_counter()

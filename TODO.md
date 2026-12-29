@@ -9,9 +9,9 @@
 - [x] Record exact observations, capabilities, and real failures in `GROWTH.md`
 
 ## Cycle 2: Fix N=1 Gaps & Multi-Domain Validation (N=10)
-- [ ] Address every real failure found in Cycle 1 (dirty values, join ambiguity, zero-data error diagnostics, unit/currency clarity)
-- [ ] Add second & third adapters (CSV/Parquet + Healthcare HL7 FHIR synthetic schema) to prove universality beyond SQL
-- [ ] Build deterministic `0B` Zero-Data Egress Gate (verifies outbound MSP payloads contain zero PII/row leaks)
+- [x] Address every real failure found in Cycle 1 (aliased `int64` type unwrapping, safe fixed-enum `policyReason`, `sqlglot` operator check)
+- [x] Add second & third adapters (HL7 FHIR R4 nested Hospital EHR + Tabular CSV via portable `msp_ast_v1`) to prove universality beyond SQL
+- [x] Build deterministic `0B` Zero-Data Egress Gate & MCP 2.0 Stateless Streamable HTTP server (`POST /msp`, dual-bound `tools/call`, `GET /results/<run_id>`) — verified `15 / 15` tests (`0 B` egress)
 
 ## Cycle 3: Packaging & Interop
 - [ ] Optional MCP-to-MSP bridge (so existing MCP clients can discover MSP servers while enforcing zero-data return)

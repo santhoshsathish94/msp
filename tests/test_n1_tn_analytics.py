@@ -85,9 +85,10 @@ def main() -> int:
     print("  Bad col:", e1)
     print("  Type mismatch:", e2)
     print("  Runtime 1/0:", e3)
-    assert e1["errorCode"] == "UNKNOWN_FIELD" and set(e1.keys()) == {"status", "code", "errorCode", "dataEgressBytes"}
-    assert e2["errorCode"] == "TYPE_MISMATCH" and set(e2.keys()) == {"status", "code", "errorCode", "dataEgressBytes"}
-    assert e3["errorCode"] == "RUNTIME_ERROR" and set(e3.keys()) == {"status", "code", "errorCode", "dataEgressBytes"}
+    expected_err_keys = {"status", "code", "errorCode", "policyReason", "dataEgressBytes"}
+    assert e1["errorCode"] == "UNKNOWN_FIELD" and set(e1.keys()) == expected_err_keys
+    assert e2["errorCode"] == "TYPE_MISMATCH" and set(e2.keys()) == expected_err_keys
+    assert e3["errorCode"] == "RUNTIME_ERROR" and set(e3.keys()) == expected_err_keys
     print("  PASS: Raw Postgres exception text 100% stripped.\n")
 
     print("=== 4. Catalog & Injection Red Team (pg_stats, pg_stat_activity, pg_sleep, COPY, multi-stmt) ===")

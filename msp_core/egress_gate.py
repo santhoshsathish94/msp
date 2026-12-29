@@ -69,13 +69,28 @@ RECEIPT_SCHEMA: Dict[str, Any] = {
     },
 }
 
+POLICY_REASONS = [
+    "DISALLOWED_FUNCTION",
+    "MISSING_LIMIT",
+    "LIMIT_OUT_OF_BOUNDS",
+    "SELECT_STAR",
+    "SYSTEM_CATALOG",
+    "RESTRICTED_FIELD",
+    "MULTI_STATEMENT",
+    "RECURSIVE_CTE",
+    "UNSAFE_ALIAS",
+    "NON_SELECT",
+    "INVALID_AST",
+]
+
 VERIFY_SCHEMA: Dict[str, Any] = {
     "type": "object",
     "additionalProperties": False,
-    "required": ["valid", "errorCode", "checkedEntities", "outputSchema", "dataEgressBytes"],
+    "required": ["valid", "errorCode", "policyReason", "checkedEntities", "outputSchema", "dataEgressBytes"],
     "properties": {
         "valid": {"type": "boolean"},
         "errorCode": {"type": ["string", "null"], "enum": list(STRUCTURAL_ERROR_CODES.keys()) + [None]},
+        "policyReason": {"type": ["string", "null"], "enum": POLICY_REASONS + [None]},
         "checkedEntities": {
             "type": "array",
             "maxItems": 32,
@@ -89,11 +104,12 @@ VERIFY_SCHEMA: Dict[str, Any] = {
 ERROR_SCHEMA: Dict[str, Any] = {
     "type": "object",
     "additionalProperties": False,
-    "required": ["status", "code", "errorCode", "dataEgressBytes"],
+    "required": ["status", "code", "errorCode", "policyReason", "dataEgressBytes"],
     "properties": {
         "status": {"type": "string", "enum": ["error"]},
         "code": {"type": "integer", "minimum": -32099, "maximum": -32020},
         "errorCode": {"type": "string", "enum": list(STRUCTURAL_ERROR_CODES.keys())},
+        "policyReason": {"type": ["string", "null"], "enum": POLICY_REASONS + [None]},
         "dataEgressBytes": {"type": "integer", "const": 0},
     },
 }
