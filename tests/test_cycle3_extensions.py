@@ -167,7 +167,11 @@ def main() -> int:
             token=valid_token,
         )["result"]
         assert local_ai_ok["status"] == "ok" and local_ai_ok["dataEgressBytes"] == 0
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/results/{local_ai_ok['runId']}", timeout=5) as hresp:
+        hreq = urllib.request.Request(
+            f"http://127.0.0.1:{port}/results/{local_ai_ok['runId']}",
+            headers={"Authorization": f"Bearer {valid_token}"},
+        )
+        with urllib.request.urlopen(hreq, timeout=5) as hresp:
             body = hresp.read().decode("utf-8")
             assert "Hypertension" in body and "PHI Never Left Firewall" in body
         print("6. Hybrid On-Prem Local AI Operator executed on PHI -> Human-UI sink (0 B to Frontier AI)!\n")

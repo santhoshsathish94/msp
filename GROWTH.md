@@ -85,3 +85,19 @@
 - **Did Not Work / Open Community Work:**
   - `OAuth21Verifier` currently verifies HS256 (stdlib zero-dep); asymmetric RS256/ES256 JWKS key rotation is left for community PRs / production IdP integration (e.g., Keycloak / Entra / Okta).
   - Parquet reading requires optional `pyarrow` (`pip install pyarrow`); JSONL works out of the box with zero extra dependencies.
+
+---
+
+## Cycle 5 — Hospital DPDP Production Hardening & Real-Data End-to-End Proofs (2026-12-30)
+- **Attempted:**
+  1. Built append-only SHA-256 hash-chained DPDP Audit Ledger (`msp_core/audit.py`) with deterministic tamper verification (`AuditLogger.verify_chain()`).
+  2. Added asymmetric **RS256 / JWKS** verification to `OAuth21Verifier` (`msp_core/auth.py`) and wired **session-bound `/results/<run_id>` authorization** (`sub` owner check) into `http_server.py`.
+  3. Ran live real-data end-to-end tests on **Test 2** (Real Pan-India 58-City Hospital Dataset — OurAirports + Kontur India + PhonePe 2026 Q3 + OSM) and **Test 1** (Real Tamil Nadu `tn_analytics` PostgreSQL — `12,000+` hospitals + `1,330` PhonePe quarters).
+- **Worked:**
+  - **32 / 32 total tests passed across Cycles 1–5 (`dataEgressBytes == 0`):**
+    - RS256 signed JWTs verified cleanly for two distinct hospital actors (`dr_ananya`, `dr_vikram`).
+    - Session-bound Human-UI sink enforced strict isolation (`Dr A = 200 OK`, `Dr B = 403 Forbidden`, `Unauthenticated = 401 Unauthorized`).
+    - Both real datasets (Pan-India 58 cities + TN Postgres) executed in `<100ms`, rendered directly to the local HTML sink, and returned `0 B` of real data to the AI.
+    - Hash-chained DPDP audit log verified clean and detected a 1-word tamper immediately.
+- **Did Not Work / Real Lesson:**
+  - Initially assumed `"Chennai"` would appear in TN's Top 10 districts by per-user PhonePe spend (`spend_per_user_inr`) — real data proved otherwise (smaller high-spend industrial/remittance districts outrank Chennai per user), reinforcing why assertions must test structural invariants rather than guessed data values.

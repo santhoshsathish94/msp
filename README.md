@@ -29,7 +29,7 @@
 
 ---
 
-## What Works Today (Cycles 1–4 — Verified `27 / 27` Tests, `0 B` Egress)
+## What Works Today (Cycles 1–5 — Verified `32 / 32` Tests, `0 B` Egress)
 
 | Layer | Implementation | Verified Scope |
 | :--- | :--- | :--- |
@@ -37,9 +37,10 @@
 | **Fail-Closed `0B` Egress Gate** | [msp_core/egress_gate.py](msp_core/egress_gate.py) | Strict JSON Schema validation (`additionalProperties: false`), coarsened buckets, fixed-enum `policyReason`, `dataEgressBytes == 0` |
 | **Static SQL AST Allowlist** | [msp_core/verifier.py](msp_core/verifier.py) | `sqlglot` AST allowlist (blocks `SELECT *`, `pg_stats`, `pg_stat_activity`, `pg_sleep`, `COPY`, multi-statement, `WITH RECURSIVE`, PII predicates) |
 | **Universal `msp_ast_v1` Engine** | [msp_core/ast_engine.py](msp_core/ast_engine.py) | Portable JSON plans + cross-entity joins (`Encounter ↔ Patient`) + recursive per-leaf sensitivity (`Patient.address.city` allowed vs `Patient.address.line` & `Patient.name.family` blocked) |
-| **5 Domain Adapters** | PostgreSQL ([server.py](msp_core/server.py)), HL7 FHIR R4 ([fhir_hospital.py](msp_core/adapters/fhir_hospital.py)), Tabular CSV ([tabular_csv.py](msp_core/adapters/tabular_csv.py)), Internal REST API & JSONL/Parquet ([rest_and_files.py](msp_core/adapters/rest_and_files.py)) | Real Estate/Hospital Postgres + Hospital EHR FHIR R4 + Pharmacy CSV + TPA Claims REST API + Bed Census JSONL/Parquet |
-| **MCP 2.0 HTTP + `stdio` CLI** | [msp_core/http_server.py](msp_core/http_server.py) & [msp_core/cli.py](msp_core/cli.py) | `POST /msp` JSON-RPC 2.0, `msp-cli stdio`, dual-bound `tools/call`, Async `tasks/*`, MRTR URL-Mode Elicitation, `GET /results/<run_id>` |
-| **OAuth 2.1 + RFC 8707 / 9728** | [msp_core/auth.py](msp_core/auth.py) | Signed JWT `aud` (Resource Indicator), `iss`, `exp`, `scope` verification + `/.well-known/oauth-protected-resource` |
+| **5 Domain Adapters** | PostgreSQL ([server.py](msp_core/server.py)), HL7 FHIR R4 ([fhir_hospital.py](msp_core/adapters/fhir_hospital.py)), Tabular CSV ([tabular_csv.py](msp_core/adapters/tabular_csv.py)), Internal REST API & JSONL/Parquet ([rest_and_files.py](msp_core/adapters/rest_and_files.py)) | Real TN Postgres + Real Pan-India 58-City dataset + Hospital EHR FHIR R4 + Pharmacy CSV + TPA Claims REST API |
+| **MCP 2.0 HTTP + `stdio` CLI** | [msp_core/http_server.py](msp_core/http_server.py) & [msp_core/cli.py](msp_core/cli.py) | `POST /msp`, `msp-cli stdio`, dual-bound `tools/call`, Async `tasks/*`, MRTR URL-Mode Elicitation, session-bound `GET /results/<run_id>` (`200`/`403`/`401`) |
+| **OAuth 2.1 RS256/HS256 + RFC 8707/9728** | [msp_core/auth.py](msp_core/auth.py) | Asymmetric RS256/JWKS & HS256 JWT `aud` (Resource Indicator), `iss`, `exp`, `scope` + `/.well-known/oauth-protected-resource` |
+| **Tamper-Evident DPDP Audit Log** | [msp_core/audit.py](msp_core/audit.py) | Append-only SHA-256 hash-chained JSONL ledger (`verify_chain()`), logs actors/runs/blocks with `0` PII |
 | **Hybrid On-Prem Local AI** | [msp_core/local_ai_operator.py](msp_core/local_ai_operator.py) | Consent-gated on-prem operator (Ollama / llama.cpp / HG4) with hard loopback/private-LAN-only URL guard (`0 B` to frontier AI) |
 
 ---

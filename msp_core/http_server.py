@@ -17,6 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
+from .audit import AuditLogger
 from .egress_gate import UUID_RUN_RE, validate_egress
 from .local_ai_operator import run_local_ai_operator
 
@@ -30,16 +31,52 @@ class MSPRouter:
         self,
         adapters: Dict[str, Any],
         results_dir: Path,
-        token_validator: Optional[Callable[[str], bool]] = None,
+        token_validator: Optional[Callable[[str], Any]] = None,
         oauth_metadata: Optional[Dict[str, Any]] = None,
+        audit_logger: Optional[AuditLogger] = None,
     ) -> None:
         self.adapters = adapters
         self.results_dir = results_dir
         self.token_validator = token_validator
         self.oauth_metadata = oauth_metadata
+        self.audit_logger = audit_logger
         self._tasks: Dict[str, Dict[str, Any]] = {}
         self._tasks_lock = threading.Lock()
         self._approved_consents: Dict[str, str] = {}
+        self._run_owners: Dict[str, str] = {}
+
+    def _audit(
+        self,
+        actor: str,
+        method: str,
+        source_id: Optional[str],
+        outcome: str,
+        run_id: Optional[str] = None,
+        error_code: Optional[str] = None,
+        policy_reason: Optional[str] = None,
+    ) -> None:
+        if self.audit_logger is not None:
+            self.audit_logger.record(
+                actor=actor,
+                method=method,
+                source_id=source_id,
+                outcome=outcome,
+                run_id=run_id,
+                error_code=error_code,
+                policy_reason=policy_reason,
+                data_egress_bytes=0,
+            )
+
+    def register_run_owner(self, run_id: str, actor: str) -> None:
+        with self._tasks_lock:
+            self._run_owners[run_id] = actor
+
+    def can_view_run(self, run_id: str, actor: Optional[str]) -> bool:
+        with self._tasks_lock:
+            owner = self._run_owners.get(run_id)
+        if owner is None:
+            return True
+        return actor == owner
 
     def approve_consent_locally(self, consent_token: str, scope: str = "dpdp_phi_local_only") -> None:
         """Simulates out-of-band Human DPDP/ABDM approval inside the hospital boundary."""
@@ -71,7 +108,7 @@ class MSPRouter:
         }
         return validate_egress("elicitation", payload)
 
-    def handle_rpc(self, req: Dict[str, Any]) -> Dict[str, Any]:
+    def handle_rpc(self, req: Dict[str, Any], actor: str = "anonymous") -> Dict[str, Any]:
         rpc_id = req.get("id")
         method = req.get("method", "")
         params = req.get("params") or {}
@@ -79,6 +116,7 @@ class MSPRouter:
 
         # MCP 2.0 stateless policy check
         if meta.get("egressPolicy") and meta["egressPolicy"] != "ZERO_DATA":
+            self._audit(actor, method, params.get("sourceId"), "denied", error_code="POLICY_DENIED")
             return {"jsonrpc": "2.0", "id": rpc_id, "error": {"code": -32024, "message": "POLICY_DENIED"}}
 
         # Dual-bound MCP 2.0 tools/list & tools/call
@@ -99,7 +137,7 @@ class MSPRouter:
             }
             if tname not in alias_map:
                 return {"jsonrpc": "2.0", "id": rpc_id, "error": {"code": -32601, "message": "UNKNOWN_TOOL"}}
-            sub = self.handle_rpc({"jsonrpc": "2.0", "id": rpc_id, "method": alias_map[tname], "params": args})
+            sub = self.handle_rpc({"jsonrpc": "2.0", "id": rpc_id, "method": alias_map[tname], "params": args}, actor=actor)
             if "result" in sub:
                 return {"jsonrpc": "2.0", "id": rpc_id, "result": {"structuredContent": sub["result"]}}
             return sub
@@ -162,7 +200,9 @@ class MSPRouter:
 
         if method == "plan/verify":
             plan = params.get("query") if "query" in params else params.get("plan")
-            return {"jsonrpc": "2.0", "id": rpc_id, "result": adapter.verify_plan(plan)}
+            vr = adapter.verify_plan(plan)
+            self._audit(actor, method, sid, "ok" if vr["valid"] else "denied", error_code=vr["errorCode"], policy_reason=vr["policyReason"])
+            return {"jsonrpc": "2.0", "id": rpc_id, "result": vr}
 
         if method == "plan/execute_local":
             plan = params.get("query") if "query" in params else params.get("plan")
@@ -170,11 +210,14 @@ class MSPRouter:
             # Check if consent elicitation is triggered (MRTR URL Mode)
             vr = adapter.verify_plan(plan)
             if not vr["valid"] and vr["errorCode"] == "CONSENT_REQUIRED" and params.get("elicitOnConsent", False):
+                self._audit(actor, method, sid, "elicitation", error_code="CONSENT_REQUIRED", policy_reason="RESTRICTED_FIELD")
                 return {"jsonrpc": "2.0", "id": rpc_id, "result": self._make_elicitation("dpdp_pii_local_only")}
 
             if params.get("async", False):
                 if not vr["valid"]:
-                    return {"jsonrpc": "2.0", "id": rpc_id, "result": adapter.execute_local(plan, title=title)}
+                    res = adapter.execute_local(plan, title=title)
+                    self._audit(actor, method, sid, "denied", error_code=res.get("errorCode"), policy_reason=res.get("policyReason"))
+                    return {"jsonrpc": "2.0", "id": rpc_id, "result": res}
                 tid = f"task_{uuid.uuid4()}"
                 init_state = {
                     "taskId": tid,
@@ -193,6 +236,9 @@ class MSPRouter:
                         self._tasks[tid]["state"] = "running"
                         self._tasks[tid]["progressBucket"] = "50%"
                     res = adapter.execute_local(plan, title=title)
+                    if res.get("status") == "ok":
+                        self.register_run_owner(res["runId"], actor)
+                    self._audit(actor, method, sid, res.get("status", "error"), run_id=res.get("runId"), error_code=res.get("errorCode"))
                     with self._tasks_lock:
                         if self._tasks[tid]["state"] == "cancelled":
                             return
@@ -203,12 +249,17 @@ class MSPRouter:
                 threading.Thread(target=_worker, daemon=True).start()
                 return {"jsonrpc": "2.0", "id": rpc_id, "result": validate_egress("tasks/status", init_state)}
 
-            return {"jsonrpc": "2.0", "id": rpc_id, "result": adapter.execute_local(plan, title=title)}
+            res = adapter.execute_local(plan, title=title)
+            if res.get("status") == "ok":
+                self.register_run_owner(res["runId"], actor)
+            self._audit(actor, method, sid, res.get("status", "error"), run_id=res.get("runId"), error_code=res.get("errorCode"), policy_reason=res.get("policyReason"))
+            return {"jsonrpc": "2.0", "id": rpc_id, "result": res}
 
         # Hybrid On-Prem Local AI Operator for unstructured PHI (requires out-of-band DPDP consent)
         if method == "local_ai/execute":
             consent_token = str(params.get("consentToken", ""))
             if not consent_token or self._approved_consents.get(consent_token) != "dpdp_phi_local_only":
+                self._audit(actor, method, sid, "elicitation", error_code="CONSENT_REQUIRED")
                 return {"jsonrpc": "2.0", "id": rpc_id, "result": self._make_elicitation("dpdp_phi_local_only")}
             entity = str(params.get("entity", ""))
             text_field = str(params.get("textField", ""))
@@ -225,6 +276,8 @@ class MSPRouter:
                 title=title,
                 limit=int(params.get("limit", 120)),
             )
+            self.register_run_owner(receipt["runId"], actor)
+            self._audit(actor, method, sid, "ok", run_id=receipt["runId"])
             return {"jsonrpc": "2.0", "id": rpc_id, "result": receipt}
 
         return {"jsonrpc": "2.0", "id": rpc_id, "error": {"code": -32601, "message": "METHOD_NOT_FOUND"}}
@@ -235,23 +288,35 @@ def start_http_server(router: MSPRouter, host: str = "127.0.0.1", port: int = 0)
         def log_message(self, format: str, *args: Any) -> None:
             return
 
+        def _authenticate(self) -> tuple[bool, str]:
+            """Authenticate Bearer token; returns (ok, actor_sub)."""
+            if router.token_validator is None:
+                return True, "local_human"
+            auth = self.headers.get("Authorization", "")
+            token = auth.removeprefix("Bearer ").strip() if auth.startswith("Bearer ") else ""
+            if not token:
+                return False, ""
+            res = router.token_validator(token)
+            if isinstance(res, dict):
+                return True, str(res.get("sub") or "authenticated_user")
+            if res is True:
+                return True, "authenticated_user"
+            return False, ""
+
         def do_POST(self) -> None:
             if self.path != "/msp":
                 self.send_response(404)
                 self.end_headers()
                 return
-            # Optional OAuth 2.1 + RFC 8707 Resource Indicator Bearer check
-            if router.token_validator is not None:
-                auth = self.headers.get("Authorization", "")
-                token = auth.removeprefix("Bearer ").strip() if auth.startswith("Bearer ") else ""
-                if not token or not router.token_validator(token):
-                    self.send_response(401)
-                    self.send_header(
-                        "WWW-Authenticate",
-                        'Bearer resource_metadata="https://localhost/.well-known/oauth-protected-resource"',
-                    )
-                    self.end_headers()
-                    return
+            ok, actor = self._authenticate()
+            if not ok:
+                self.send_response(401)
+                self.send_header(
+                    "WWW-Authenticate",
+                    'Bearer resource_metadata="https://localhost/.well-known/oauth-protected-resource"',
+                )
+                self.end_headers()
+                return
             length = int(self.headers.get("Content-Length", "0"))
             raw = self.rfile.read(length)
             try:
@@ -260,7 +325,7 @@ def start_http_server(router: MSPRouter, host: str = "127.0.0.1", port: int = 0)
                 self.send_response(400)
                 self.end_headers()
                 return
-            resp = router.handle_rpc(req)
+            resp = router.handle_rpc(req, actor=actor)
             body = json.dumps(resp).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -278,11 +343,21 @@ def start_http_server(router: MSPRouter, host: str = "127.0.0.1", port: int = 0)
                 self.wfile.write(body)
                 return
             if self.path.startswith("/results/"):
-                run_id = self.path.split("/results/", 1)[1].removesuffix(".html")
+                run_id = self.path.split("/results/", 1)[1].split("?", 1)[0].removesuffix(".html")
                 if not _RUN_RE.match(run_id):
                     self.send_response(400)
                     self.end_headers()
                     return
+                if router.token_validator is not None:
+                    ok, actor = self._authenticate()
+                    if not ok:
+                        self.send_response(401)
+                        self.end_headers()
+                        return
+                    if not router.can_view_run(run_id, actor):
+                        self.send_response(403)
+                        self.end_headers()
+                        return
                 fpath = router.results_dir / f"{run_id}.html"
                 if not fpath.exists():
                     self.send_response(404)

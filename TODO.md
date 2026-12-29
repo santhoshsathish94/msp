@@ -25,7 +25,13 @@
 - [x] Internal REST JSON API & Columnar JSONL/Parquet adapters (`msp_core/adapters/rest_and_files.py`)
 - [x] `msp-cli` (`stdio` MCP 2.0 + Streamable HTTP) + `pyproject.toml` — verified `27 / 27` tests (`0 B` egress)
 
+## Cycle 5: Hospital DPDP Production Hardening & Real-Data Proofs
+- [x] Append-only SHA-256 hash-chained DPDP Audit Log (`msp_core/audit.py`) with tamper detection
+- [x] Session-bound `/results/<run_id>` authorization (`sub` owner check: owner `200`, other actor `403`, unauth `401`)
+- [x] Asymmetric RS256 / JWKS verification in `OAuth21Verifier` (`msp_core/auth.py`)
+- [x] Real-data end-to-end proofs on **Test 2** (Pan-India 58-city hospital dataset) & **Test 1** (TN `tn_analytics` Postgres) — **32 / 32 tests passing (`0 B` egress)**
+
 ## Open Community Backlog (PRs & Red-Team Issues Welcome)
-- [ ] Asymmetric RS256/ES256 JWKS verification for external IdPs (Keycloak / Entra / Okta)
 - [ ] Live India ABDM / HIE-CM consent webhook bridge
 - [ ] GraphQL & DuckDB native adapters + TypeScript/Rust MSP runtime implementations
+- [ ] GitHub Actions CI workflow running Cycles 2–5 on every PR
