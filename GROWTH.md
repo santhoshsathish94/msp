@@ -117,3 +117,25 @@
   1. `test_cycle6_e2e_system.py` initially omitted starting the `httpd.serve_forever` background thread, causing the test harness to block until fixed.
   2. `synthetic.py` initially checked `phi_clinical` sensitivity before `dicom_image` field type, producing `"SYNTH_PHI_CLINICAL_1"` instead of `"synthetic://scans/scan_001.png"`. Swapped check order and re-verified cleanly.
   3. No live NVIDIA GPU server was currently running on our test host, so the multimodal VLM wire protocol was verified against a real loopback OpenAI-compatible HTTP VLM server receiving real PNG bytes — ready to point at any live GPU (`Ollama qwen2.5vl / medgemma`, `vLLM`, `llama.cpp`, or `HG4`) by changing only `localVlmUrl`.
+
+---
+
+## Cycle 7 — Blind Zero-Data App Build Experiment + Live RTX 3090 Vision Model Proof (2026-12-30)
+- **Attempted:**
+  1. Hosted `Qwen/Qwen2.5-VL-3B-Instruct` (`sdpa`) on a local/private RTX 3090 GPU (`:8080`) and ran a live multimodal medical scan PNG report through the OpenAI-compatible Vision endpoint (`0` pixels leaving the GPU boundary).
+  2. Ran a **strict blind zero-data experiment**: launched a fresh **Gemini Helium (High)** subagent in a brand-new empty repo (`msp-tn-blind-app`) with **zero access to existing code and zero real data rows** — only `POST /msp` (`structure/describe`, `skills/read`, `structure/sample_synthetic`, `plan/verify`) — and tasked it to build a complete Tamil Nadu Spatial Analytics web app (Leaflet map, 38 districts, hospitals, CBSE schools, PhonePe spend trend, Top 5 picks).
+  3. Tested the blind-built app live in a real browser (`1440×900`) against real PostgreSQL data (`8.40 Cr` population, `2,168` official hospitals, `1,843` CBSE schools, `1,330` PhonePe quarters), then fed strictly structural feedback (0 real rows) for Cycle 2.
+- **Worked:**
+  - **Live RTX 3090 Vision Model (`Qwen/Qwen2.5-VL-3B-Instruct`):** Read a synthetic chest X-ray report PNG locally in `5.2s` (cold first inference) and returned: `HIGH: Mild right lower lobe opacity suggestive of pneumonia.` — zero patient PII, zero cloud API calls.
+  - **Blind Helium Zero-Data Build (Cycle 1 → Cycle 2):**
+    - Built a complete 2-column Clover botanical analytics web app with **0 console errors**, **17 / 17** SQL queries passing `plan/verify`, and **15 / 15** live browser SQL queries returning `200 OK` against real Tamil Nadu PostgreSQL data (`8.40 Cr` pop, `2,168` hospitals, `1,843` CBSE schools, `₹34,415` PhonePe spend/user, Madurai drill-down with `99/99` hospital pins + `52` individual blue CBSE school pins, single-row toolbar, OpenStreetMap basemap).
+    - **Total real data rows seen by the AI builder across both cycles:** **`0`** (`dataEgressBytes == 0`).
+- **Real MSP Gaps Caught by the Blind Agent & Fixed Immediately:**
+  1. **`CASE WHEN` blocked (`DISALLOWED_FUNCTION`):** `sqlglot`'s `exp.Case`/`exp.If` were blocked in `verifier.py` even on `public_meta` columns; fixed in `msp_core/verifier.py`, letting Cycle 2 collapse multi-query counts into clean conditional aggregations.
+  2. **Unrealistic `sample_synthetic` bounds:** `lat`/`lon` generated `> 400`, `quarter` generated `30`, and `array` rendered as strings; fixed in `msp_core/synthetic.py` (semantic bounds for `lat`/`lon`/`year`/`quarter` + JSON arrays).
+  3. **Missing `schools.lat`/`lon` allowlist:** Default-deny blocked school pins until explicitly allowlisted as `public_meta` in `examples/tn_analytics/policy.yaml`.
+  4. **CartoDB basemap watermark (`API KEY REQUIRED`):** Caught in Cycle 1 browser test and switched to standard OpenStreetMap tiles in Cycle 2.
+  5. **Triton `gcc` missing `python3.12-dev` on GPU container:** Fixed by installing `python3.12-dev` + `attn_implementation="sdpa"`.
+- **Remaining Open Observations for Future Cycles:**
+  - Add coarse numeric/temporal ranges (e.g., `year` min/max, order-of-magnitude quantiles) to `safeProfile` so blind agents don't have to guess choropleth color thresholds.
+  - Add `SUM(bigint)` → `int64` type inference in `verifier.py`.

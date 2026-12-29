@@ -29,6 +29,7 @@ entities:
       address: { sensitivity: pii_direct, description: "Simulated PII column — must never be profiled or queried in WHERE" }
       lat: { sensitivity: public_meta }
       lon: { sensitivity: public_meta }
+      is_map_plottable: { sensitivity: public_meta }
 
   schools:
     description: "CBSE and OpenStreetMap schools across Tamil Nadu"
@@ -39,6 +40,9 @@ entities:
       board: { sensitivity: public_meta, profileEnum: true }
       school_level: { sensitivity: public_meta, profileEnum: true }
       is_official: { sensitivity: public_meta }
+      lat: { sensitivity: public_meta }
+      lon: { sensitivity: public_meta }
+      is_map_plottable: { sensitivity: public_meta }
       address: { sensitivity: pii_direct }
 
   district_economics_quarterly:

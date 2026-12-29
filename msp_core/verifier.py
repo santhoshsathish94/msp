@@ -119,9 +119,9 @@ def verify_sql_plan(
     if not checked_entities:
         return VerifyResult(False, "POLICY_DENIED", "SYSTEM_CATALOG", "Query must reference at least one allowlisted entity")
 
-    # Validate functions against strict allowlist (skip logical/comparison operators)
+    # Validate functions against strict allowlist (skip logical/comparison/conditional operators)
     for fn in root.find_all(exp.Func):
-        if isinstance(fn, (exp.Binary, exp.Unary, exp.Connector, exp.Predicate)):
+        if isinstance(fn, (exp.Binary, exp.Unary, exp.Connector, exp.Predicate, exp.Case, exp.If)):
             continue
         fname = (fn.sql_name() or "").lower()
         if isinstance(fn, exp.Anonymous):

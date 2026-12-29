@@ -65,6 +65,17 @@ def _synth_value(field: Dict[str, Any], row_idx: int, rng: random.Random) -> Any
         return f"synthetic://scans/scan_{row_idx + 1:03d}.png"
     if sens in ("pii_direct", "phi_clinical", "financial_secret"):
         return f"SYNTH_{sens.upper()}_{row_idx + 1}"
+    fname = field["name"].lower()
+    if ftype == "array":
+        return [f"synth_tag_{(row_idx % 3) + 1}"]
+    if "lat" in fname and ftype in ("float64", "decimal"):
+        return round(10.0 + rng.uniform(0.0, 3.0), 4)
+    if "lon" in fname and ftype in ("float64", "decimal"):
+        return round(77.0 + rng.uniform(0.0, 3.0), 4)
+    if fname == "year" and ftype == "int64":
+        return 2024 + (row_idx % 3)
+    if fname == "quarter" and ftype == "int64":
+        return (row_idx % 4) + 1
     if ftype == "int64":
         return (row_idx + 1) * 10
     if ftype in ("float64", "decimal"):
