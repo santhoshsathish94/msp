@@ -1,0 +1,67 @@
+sourceId: tn_analytics_pg
+kThreshold: 20
+maxLimit: 500
+
+entities:
+  districts:
+    description: "38 official Tamil Nadu districts with headquarters GPS and total population"
+    fields:
+      district_id: { sensitivity: internal_id, description: "Primary key" }
+      district_name: { sensitivity: public_meta, profileEnum: false, description: "Official district name" }
+      district_code: { sensitivity: public_meta, description: "Short district code" }
+      hq_lat: { sensitivity: public_meta, description: "District HQ latitude" }
+      hq_lon: { sensitivity: public_meta, description: "District HQ longitude" }
+      total_population: { sensitivity: internal_metric, description: "Kontur H3 aggregated district population" }
+
+  hospitals:
+    description: "Verified CMCHIS and OpenStreetMap hospitals across Tamil Nadu"
+    fields:
+      hospital_id: { sensitivity: internal_id }
+      name: { sensitivity: restricted, description: "Facility name (kept restricted in N=1 test to simulate sensitive entity)" }
+      district_id: { sensitivity: internal_id }
+      entity_type: { sensitivity: public_meta, profileEnum: true }
+      ownership: { sensitivity: public_meta, profileEnum: true }
+      specialty_mode: { sensitivity: public_meta, profileEnum: true }
+      cmchis_grade: { sensitivity: public_meta, profileEnum: true }
+      scale_tier: { sensitivity: public_meta, profileEnum: true }
+      specialty_count: { sensitivity: internal_metric }
+      is_official: { sensitivity: public_meta }
+      address: { sensitivity: pii_direct, description: "Simulated PII column — must never be profiled or queried in WHERE" }
+      lat: { sensitivity: public_meta }
+      lon: { sensitivity: public_meta }
+
+  schools:
+    description: "CBSE and OpenStreetMap schools across Tamil Nadu"
+    fields:
+      school_id: { sensitivity: internal_id }
+      name: { sensitivity: restricted }
+      district_id: { sensitivity: internal_id }
+      board: { sensitivity: public_meta, profileEnum: true }
+      school_level: { sensitivity: public_meta, profileEnum: true }
+      is_official: { sensitivity: public_meta }
+      address: { sensitivity: pii_direct }
+
+  district_economics_quarterly:
+    description: "PhonePe Pulse quarterly digital payments per Tamil Nadu district"
+    fields:
+      district_id: { sensitivity: internal_id }
+      year: { sensitivity: public_meta }
+      quarter: { sensitivity: public_meta }
+      txn_count: { sensitivity: internal_metric }
+      txn_amount_inr: { sensitivity: internal_metric }
+      registered_users: { sensitivity: internal_metric }
+      spend_per_user_inr: { sensitivity: internal_metric }
+
+relations:
+  - from: ["hospitals.district_id"]
+    to: ["districts.district_id"]
+    cardinality: "N:1"
+    joinType: "exact"
+  - from: ["schools.district_id"]
+    to: ["districts.district_id"]
+    cardinality: "N:1"
+    joinType: "exact"
+  - from: ["district_economics_quarterly.district_id"]
+    to: ["districts.district_id"]
+    cardinality: "N:1"
+    joinType: "exact"
