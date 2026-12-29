@@ -43,13 +43,14 @@ def _generate_synthetic_fhir_bundle() -> Dict[str, List[Dict[str, Any]]]:
             {
                 "resourceType": "Encounter",
                 "id": f"SYN-ENC-{5000 + i}",
+                "subjectId": f"SYN-PAT-{1000 + i}",
                 "status": "finished" if i % 5 != 0 else "in-progress",
                 "class": {"code": cls},
                 "serviceType": {"text": dept},
                 "locationCity": city,
                 "lengthOfStayDays": (i % 7) + 1,
                 "billedAmountInr": 12000 + (i % 10) * 4500,
-                "clinicalNote": f"Synthetic clinical note #{i} — NEVER leaves hospital firewall",
+                "clinicalNote": f"Synthetic clinical note #{i}: {'hypertension follow-up' if i % 3 == 0 else 'post-op recovery stable'} — NEVER leaves hospital firewall",
             }
         )
     return {"Patient": patients, "Encounter": encounters}
@@ -78,6 +79,7 @@ class FHIRHospitalAdapter:
                     "capabilities": {"filterable": True, "sortable": True},
                     "fields": [
                         {"name": "id", "type": "utf8", "sensitivity": "internal_id"},
+                        {"name": "subjectId", "type": "utf8", "sensitivity": "internal_id"},
                         {
                             "name": "gender",
                             "type": "utf8",
@@ -118,6 +120,7 @@ class FHIRHospitalAdapter:
                     "capabilities": {"filterable": True, "sortable": True},
                     "fields": [
                         {"name": "id", "type": "utf8", "sensitivity": "internal_id"},
+                        {"name": "subjectId", "type": "utf8", "sensitivity": "internal_id"},
                         {
                             "name": "status",
                             "type": "utf8",
@@ -158,14 +161,15 @@ class FHIRHospitalAdapter:
                 },
             ],
             "relations": [
-                {"from": ["Encounter.locationCity"], "to": ["Patient.address.city"], "cardinality": "N:1", "joinType": "reference"}
+                {"from": ["Encounter.subjectId"], "to": ["Patient.id"], "cardinality": "N:1", "joinType": "reference"},
+                {"from": ["Encounter.locationCity"], "to": ["Patient.address.city"], "cardinality": "N:1", "joinType": "reference"},
             ],
             "capabilities": {
                 "planLanguages": ["msp_ast_v1"],
-                "operators": ["filter", "aggregate", "sort", "limit"],
+                "operators": ["filter", "aggregate", "join", "sort", "limit"],
                 "renderTargets": ["local_html"],
-                "extensions": ["skills"],
-                "localAiOperators": [],
+                "extensions": ["skills", "tasks", "elicitation"],
+                "localAiOperators": ["local_extract_tags"],
             },
         }
 

@@ -13,6 +13,13 @@
 - [x] Add second & third adapters (HL7 FHIR R4 nested Hospital EHR + Tabular CSV via portable `msp_ast_v1`) to prove universality beyond SQL
 - [x] Build deterministic `0B` Zero-Data Egress Gate & MCP 2.0 Stateless Streamable HTTP server (`POST /msp`, dual-bound `tools/call`, `GET /results/<run_id>`) — verified `15 / 15` tests (`0 B` egress)
 
-## Cycle 3: Packaging & Interop
-- [ ] Optional MCP-to-MSP bridge (so existing MCP clients can discover MSP servers while enforcing zero-data return)
-- [ ] Local UI renderer (direct browser/table/chart output from `local/execute` without routing results back through cloud AI)
+## Cycle 3: Packaging, MCP 2.0 Extensions & Hybrid Local AI
+- [x] Cross-entity joins in `msp_ast_v1` (FHIR `Encounter <-> Patient` with per-leaf PII blocking)
+- [x] MCP 2.0 Async `tasks/*`, MRTR URL-Mode Elicitation (`local://consent/dpdp/<token>`), and OAuth 2.1 / RFC 8707 Bearer hook
+- [x] Hybrid On-Prem Local AI Operator (`msp_core/local_ai_operator.py`) for consent-gated unstructured clinical notes (`0 B` to frontier AI) — verified `21 / 21` tests
+- [x] Open-source public release (`https://github.com/santhoshsathish94/msp`, MIT license, `0B` leak check passed)
+
+## Cycle 4 (Open Community Roadmap)
+- [ ] Real JWT/JWKS OAuth 2.1 signature verification + ABDM consent webhook integration
+- [ ] Plug live local on-prem LLM (Ollama / llama.cpp / HG4) into `local_ai_operator.py`
+- [ ] Add Parquet/DuckDB & REST/GraphQL adapters + `msp-cli` `stdio` MCP 2.0 entrypoint

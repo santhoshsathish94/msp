@@ -29,16 +29,17 @@
 
 ---
 
-## What Works Today (Cycle 1 & Cycle 2 — Verified `15 / 15` Tests, `0 B` Egress)
+## What Works Today (Cycles 1–3 — Verified `21 / 21` Tests, `0 B` Egress)
 
 | Layer | Implementation | Verified Scope |
 | :--- | :--- | :--- |
 | **Protocol Spec** | [SPEC.md](SPEC.md) (`v0.2.1`) | Stateless MCP 2.0 alignment, 6 Wire Invariants, Universal Structure IR (flat + recursive nested `children`), Threat Model |
-| **Fail-Closed `0B` Egress Gate** | [msp_core/egress_gate.py](msp_core/egress_gate.py) | Strict JSON Schema validation, coarsened `rowCountBucket` & `executionBucket`, fixed-enum `policyReason`, `dataEgressBytes == 0` |
+| **Fail-Closed `0B` Egress Gate** | [msp_core/egress_gate.py](msp_core/egress_gate.py) | Strict JSON Schema validation (`additionalProperties: false`), coarsened buckets, fixed-enum `policyReason`, `dataEgressBytes == 0` |
 | **Static SQL AST Allowlist** | [msp_core/verifier.py](msp_core/verifier.py) | `sqlglot` AST allowlist (blocks `SELECT *`, `pg_stats`, `pg_stat_activity`, `pg_sleep`, `COPY`, multi-statement, `WITH RECURSIVE`, PII predicates) |
-| **Universal `msp_ast_v1` Engine** | [msp_core/ast_engine.py](msp_core/ast_engine.py) | Portable JSON query plans with recursive per-leaf sensitivity (`Patient.address.city` allowed vs `Patient.address.line` blocked) |
+| **Universal `msp_ast_v1` Engine** | [msp_core/ast_engine.py](msp_core/ast_engine.py) | Portable JSON plans + cross-entity joins (`Encounter ↔ Patient`) + recursive per-leaf sensitivity (`Patient.address.city` allowed vs `Patient.address.line` & `Patient.name.family` blocked) |
 | **3 Domain Adapters** | PostgreSQL ([server.py](msp_core/server.py)), HL7 FHIR R4 ([fhir_hospital.py](msp_core/adapters/fhir_hospital.py)), Tabular CSV ([tabular_csv.py](msp_core/adapters/tabular_csv.py)) | Real Estate/Hospital Postgres + Synthetic Hospital EHR FHIR R4 + Pharmacy CSV |
-| **MCP 2.0 Stateless HTTP Server** | [msp_core/http_server.py](msp_core/http_server.py) | `POST /msp` JSON-RPC 2.0 + dual-bound `tools/call` + localhost Human-UI HTML sink (`GET /results/<run_id>`) |
+| **MCP 2.0 Stateless HTTP Server** | [msp_core/http_server.py](msp_core/http_server.py) | `POST /msp` JSON-RPC 2.0 + dual-bound `tools/call` + Async `tasks/*` + MRTR URL-Mode Elicitation + OAuth 2.1 Bearer hook + localhost Human-UI sink (`GET /results/<run_id>`) |
+| **Hybrid On-Prem Local AI** | [msp_core/local_ai_operator.py](msp_core/local_ai_operator.py) | Consent-gated on-prem operator for unstructured `phi_clinical` notes — PHI never leaves firewall (`0 B` to frontier AI) |
 
 ---
 
@@ -56,12 +57,12 @@ python tests/test_cycle2_universal.py
 
 ---
 
-## Honest Limits & Open Cycle 3 Roadmap (Help Us Break It!)
+## Honest Limits & Open Cycle 4 Roadmap (Help Us Break It!)
 
-This project is developed in the open using **Clover Cycles** (see [GROWTH.md](GROWTH.md) for every real success *and* every failure we hit along the way). **Known gaps we are actively working on next (Cycle 3):**
-1. **Cross-entity joins in `msp_ast_v1`** (e.g., joining FHIR `Encounter` ↔ `Patient` or geospatial `dwithin` without SQL).
-2. **Async `tasks/*` & MRTR URL-Mode Elicitation** (MCP 2.0 durable background tasks + out-of-band DPDP/ABDM consent & OAuth 2.1 + RFC 8707).
-3. **Hybrid Local-Model Operator (`localAiOperators`)** for unstructured clinical notes, discharge summaries, and medical imaging (where structure alone is not enough, so MSP dispatches a local on-prem model inside the firewall).
+This project is developed in the open using **Clover Cycles** (see [GROWTH.md](GROWTH.md) for every real success *and* every failure we hit along the way). **Next open items (Cycle 4):**
+1. **Real JWT/JWKS OAuth 2.1 validation** + live ABDM/DPDP consent webhook integration.
+2. **Live on-prem LLM backend** (Ollama / llama.cpp / HG4) plugged into `local_ai_operator.py` for clinical notes & imaging.
+3. **Parquet/DuckDB & REST/GraphQL adapters** + a `stdio` MCP 2.0 CLI entrypoint (`msp-cli`).
 
 **Found a side-channel, bypass, or schema blind spot?** Please open an issue — trying to break Zero-Data Egress is the fastest way to make MSP bulletproof.
 

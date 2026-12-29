@@ -50,3 +50,20 @@
   1. `msp_ast_v1` does not yet support cross-entity joins (e.g., `Encounter` joined to `Patient` inside FHIR) or geospatial `dwithin` predicates.
   2. `http_server.py` does not yet enforce OAuth 2.1 + RFC 8707 tokens, async `tasks/*` polling, or MRTR URL-Mode Elicitation for live DPDP/ABDM consent flows.
   3. Local on-prem model handoff (`localAiOperators`) for unstructured `phi_clinical` notes/imaging is still unimplemented.
+
+---
+
+## Cycle 3 — Cross-Entity FHIR Joins, MCP 2.0 Tasks & Elicitation, OAuth 2.1 Hook & On-Prem Local AI Operator (2026-12-30)
+- **Attempted:**
+  1. Added cross-entity `join` support to universal `msp_ast_v1` (`ast_engine.py`) and wired `Encounter.subjectId → Patient.id` in `FHIRHospitalAdapter`.
+  2. Implemented MCP 2.0 **Async Tasks** (`async: true`, `tasks/status`, `tasks/cancel`), **MRTR URL-Mode Elicitation** (`local://consent/dpdp/<token>`), and an optional **OAuth 2.1 + RFC 8707 Bearer** guard (`401` + `WWW-Authenticate: Bearer resource_metadata=...`) in `http_server.py` + `egress_gate.py`.
+  3. Built the **Hybrid On-Prem Local AI Operator** (`msp_core/local_ai_operator.py`) so frontier AI can orchestrate consent-gated clinical note tagging strictly inside the hospital firewall (`0 B` to frontier AI).
+- **Worked:**
+  - **21 / 21 tests passed (`5` Cycle 1 + `10` Cycle 2 + `6` Cycle 3) with `dataEgressBytes == 0`:**
+    - FHIR cross-entity join `Encounter ↔ Patient.gender` executed locally while attempting to sneak out `Patient.name.family` through the join was blocked (`CONSENT_REQUIRED` + `RESTRICTED_FIELD`).
+    - OAuth 2.1 Bearer guard returned `401` with `WWW-Authenticate` when missing/invalid.
+    - Async Tasks (`task_<uuid>`) polled cleanly to `completed` with a Zero-Data Receipt.
+    - MRTR URL-Mode Elicitation gated `Encounter.clinicalNote` (`phi_clinical`) until out-of-band local DPDP consent was approved, then ran the local on-prem clinical tagger directly into the Human-UI HTML sink (`0 B` to frontier AI).
+- **Did Not Work / Caught by `0B` Egress Gate:**
+  - **SQL-centric entity regex caught in real time:** `checkedEntities` originally reused `^[a-z_][a-z0-9_]{0,63}$`, which rejected HL7 FHIR's PascalCase resource name `'Patient'`. Fixed cleanly by separating `ENTITY_IDENT_RE` (`^[A-Za-z_][A-Za-z0-9_]{0,63}$`) from snake_case `SAFE_IDENT_RE` for output aliases.
+  - **Next open frontier (Cycle 4 / Community Issues):** Real JWT/JWKS OAuth 2.1 signature validation, live Ollama/llama.cpp/HG4 adapter for `local_ai_operator.py`, Parquet/DuckDB + REST/GraphQL adapters, and `stdio` MCP 2.0 CLI entrypoint.

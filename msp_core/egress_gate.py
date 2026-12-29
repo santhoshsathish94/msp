@@ -14,6 +14,7 @@ from typing import Any, Dict
 from jsonschema import Draft202012Validator, ValidationError
 
 SAFE_IDENT_RE = r"^[a-z_][a-z0-9_]{0,63}$"
+ENTITY_IDENT_RE = r"^[A-Za-z_][A-Za-z0-9_]{0,63}$"
 UUID_RUN_RE = r"^run_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
 
 ROW_BUCKETS = ["0", "<20", "1-10", "10-100", "100-1k", "1k-10k", "10k+"]
@@ -94,7 +95,7 @@ VERIFY_SCHEMA: Dict[str, Any] = {
         "checkedEntities": {
             "type": "array",
             "maxItems": 32,
-            "items": {"type": "string", "pattern": SAFE_IDENT_RE},
+            "items": {"type": "string", "pattern": ENTITY_IDENT_RE},
         },
         "outputSchema": RECEIPT_SCHEMA["properties"]["outputSchema"],
         "dataEgressBytes": {"type": "integer", "const": 0},
@@ -114,10 +115,39 @@ ERROR_SCHEMA: Dict[str, Any] = {
     },
 }
 
+TASK_STATUS_SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["taskId", "state", "progressBucket", "receipt", "dataEgressBytes"],
+    "properties": {
+        "taskId": {"type": "string", "pattern": r"^task_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},
+        "state": {"type": "string", "enum": ["queued", "running", "completed", "cancelled", "failed"]},
+        "progressBucket": {"type": "string", "enum": ["0%", "25%", "50%", "75%", "100%"]},
+        "receipt": {"type": ["object", "null"]},
+        "dataEgressBytes": {"type": "integer", "const": 0},
+    },
+}
+
+ELICITATION_SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["status", "elicitationMode", "consentUrl", "consentScope", "errorCode", "dataEgressBytes"],
+    "properties": {
+        "status": {"type": "string", "enum": ["input_required"]},
+        "elicitationMode": {"type": "string", "enum": ["url"]},
+        "consentUrl": {"type": "string", "pattern": r"^local://consent/dpdp/[0-9a-f-]+$"},
+        "consentScope": {"type": "string", "enum": ["dpdp_phi_local_only", "dpdp_pii_local_only"]},
+        "errorCode": {"type": "string", "const": "CONSENT_REQUIRED"},
+        "dataEgressBytes": {"type": "integer", "const": 0},
+    },
+}
+
 _VALIDATORS = {
     "plan/execute_local": Draft202012Validator(RECEIPT_SCHEMA),
     "plan/verify": Draft202012Validator(VERIFY_SCHEMA),
     "error": Draft202012Validator(ERROR_SCHEMA),
+    "tasks/status": Draft202012Validator(TASK_STATUS_SCHEMA),
+    "elicitation": Draft202012Validator(ELICITATION_SCHEMA),
 }
 
 

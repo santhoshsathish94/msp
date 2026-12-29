@@ -67,7 +67,27 @@ def verify_ast_plan(
 
     ent = entities_by_name[entity_name]
     field_map = flatten_ir_fields(ent.get("fields", []))
+    checked_entities = [entity_name]
     touches_sensitive = False
+
+    # Optional cross-entity join (e.g., Encounter <-> Patient in HL7 FHIR R4)
+    join_cfg = plan.get("join")
+    if join_cfg is not None:
+        if not isinstance(join_cfg, dict):
+            return VerifyResult(False, "SYNTAX_ERROR", "INVALID_AST", "join must be an object")
+        j_entity = join_cfg.get("entity")
+        if not isinstance(j_entity, str) or j_entity not in entities_by_name:
+            return VerifyResult(False, "UNKNOWN_ENTITY", None, f"Join entity '{j_entity}' not in allowlist")
+        j_on = join_cfg.get("on")
+        if not isinstance(j_on, dict) or not j_on.get("left") or not j_on.get("right"):
+            return VerifyResult(False, "SYNTAX_ERROR", "INVALID_AST", "join.on requires left and right fields")
+        j_fields = flatten_ir_fields(entities_by_name[j_entity].get("fields", []))
+        if j_on["left"] not in field_map or j_on["right"] not in j_fields:
+            return VerifyResult(False, "UNKNOWN_FIELD", None, "Join key not found in entities")
+        # Expose joined fields as "<JoinEntity>.<field_path>"
+        for k, v in j_fields.items():
+            field_map[f"{j_entity}.{k}"] = v
+        checked_entities.append(j_entity)
 
     def check_field(path: str) -> Optional[VerifyResult]:
         nonlocal touches_sensitive
@@ -140,7 +160,7 @@ def verify_ast_plan(
         valid=True,
         error_code=None,
         policy_reason=None,
-        checked_entities=[entity_name],
+        checked_entities=sorted(checked_entities),
         output_schema=output_schema,
         touches_sensitive=touches_sensitive,
     )
@@ -193,6 +213,28 @@ def execute_ast_local(
     t0 = time.perf_counter()
     entity_name = plan["entity"]
     raw = records_by_entity.get(entity_name, [])
+
+    # Optional cross-entity inner/left join executed strictly in local memory
+    join_cfg = plan.get("join")
+    if isinstance(join_cfg, dict):
+        j_entity = join_cfg["entity"]
+        l_key = join_cfg["on"]["left"]
+        r_key = join_cfg["on"]["right"]
+        r_index: Dict[Any, Dict[str, Any]] = {}
+        for rr in records_by_entity.get(j_entity, []):
+            kv = extract_path(rr, r_key)
+            if kv is not None:
+                r_index[kv] = rr
+        joined: List[Dict[str, Any]] = []
+        for lr in raw:
+            lv = extract_path(lr, l_key)
+            rr = r_index.get(lv)
+            if rr is not None:
+                merged = dict(lr)
+                merged[j_entity] = rr
+                joined.append(merged)
+        raw = joined
+
     filtered = [r for r in raw if _match_where(r, plan.get("where", []) or [])]
 
     group_by = plan.get("group_by", []) or []
