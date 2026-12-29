@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Node / Build
+node_modules/
+dist/
+
+# Secrets & Local Env (Zero-Leak Guard)
+.env
+.env.*
+*.pem
+*.key
+secrets/
+
+# Local test dumps / real data (NEVER commit real rows into MSP!)
+*.db
+*.sqlite
+*.csv
+*.parquet
+data_local/
+logs/
