@@ -14,6 +14,7 @@ Zero-Data Egress:
 
 from __future__ import annotations
 
+import base64
 import html
 import ipaddress
 import json
@@ -73,6 +74,110 @@ def make_local_openai_compat_fn(base_url: str, model: str, timeout_s: float = 15
             return str(data["choices"][0]["message"]["content"]).strip()[:64]
 
     return _call
+
+
+def make_local_vlm_openai_compat_fn(
+    base_url: str,
+    model: str,
+    prompt: str = "Analyze this medical scan image and return a 1-line structured triage tag (no patient PII).",
+    timeout_s: float = 30.0,
+) -> Callable[[Path], str]:
+    """Create a local-only Multimodal Vision operator (Ollama Qwen-VL / MedGemma / vLLM / HG4).
+
+    Enforces `assert_local_only_url` so scan/X-ray pixels NEVER leave loopback or private LAN.
+    """
+    safe_base = assert_local_only_url(base_url)
+
+    def _call_vlm(image_path: Path) -> str:
+        raw_bytes = image_path.read_bytes()
+        ext = image_path.suffix.lower().lstrip(".") or "png"
+        mime = "image/jpeg" if ext in ("jpg", "jpeg") else f"image/{ext}"
+        b64 = base64.b64encode(raw_bytes).decode("ascii")
+        req_body = json.dumps(
+            {
+                "model": model,
+                "temperature": 0.0,
+                "max_tokens": 48,
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": prompt},
+                            {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}},
+                        ],
+                    }
+                ],
+            }
+        ).encode("utf-8")
+        req = urllib.request.Request(
+            f"{safe_base}/chat/completions",
+            data=req_body,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            return str(data["choices"][0]["message"]["content"]).strip()[:120]
+
+    return _call_vlm
+
+
+def run_local_vlm_operator(
+    records: List[Dict[str, Any]],
+    image_path_field: str,
+    group_field: str,
+    results_dir: Path,
+    vlm_fn: Callable[[Path], str],
+    title: str = "On-Prem Local GPU Scan Triage",
+    limit: int = 20,
+) -> Dict[str, Any]:
+    """Run local Vision model over hospital scan files -> Human-UI sink -> 0 B Receipt."""
+    t0 = time.perf_counter()
+    out_rows: List[Dict[str, Any]] = []
+    for rec in records[: max(1, min(limit, 100))]:
+        grp = str(extract_path(rec, group_field) or "General")
+        img_str = str(extract_path(rec, image_path_field) or "")
+        img_path = Path(img_str)
+        finding = vlm_fn(img_path) if img_path.exists() else "SCAN_FILE_MISSING"
+        out_rows.append({"department": grp, "scan_file": img_path.name, "triage_finding": finding})
+
+    exec_ms = (time.perf_counter() - t0) * 1000.0
+    run_id = f"run_{uuid.uuid4()}"
+    results_dir.mkdir(parents=True, exist_ok=True)
+    trs = "".join(
+        f"<tr><td>{html.escape(r['department'])}</td><td>{html.escape(r['scan_file'])}</td>"
+        f"<td><strong>{html.escape(r['triage_finding'])}</strong></td></tr>"
+        for r in out_rows
+    )
+    doc = f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>{html.escape(title)}</title>
+<style>body{{font-family:system-ui,sans-serif;background:#faf8f2;color:#132018;margin:24px;}}
+.badge{{display:inline-block;background:#e6f2ec;color:#1b5e46;padding:3px 10px;border-radius:99px;font-weight:700;font-size:12px;}}
+table{{border-collapse:collapse;width:100%;margin-top:14px;background:#fff;border:1px solid #d9d3c3;}}
+th,td{{padding:8px 10px;border-bottom:1px solid #ebe6d9;text-align:left;font-size:13px;}}th{{background:#1b5e46;color:#fff;}}</style>
+</head><body>
+<span class="badge">MSP On-Prem GPU Vision Triage &middot; 0 Pixels Left Firewall &middot; 0 B sent to Frontier AI</span>
+<h2>{html.escape(title)}</h2>
+<p style="font-size:12px;color:#53665b;">Run: {run_id} &middot; {len(out_rows)} scans &middot; {exec_ms:.1f} ms (local GPU only)</p>
+<table><thead><tr><th>department</th><th>scan_file</th><th>triage_finding</th></tr></thead><tbody>{trs}</tbody></table>
+</body></html>"""
+    (results_dir / f"{run_id}.html").write_text(doc, encoding="utf-8")
+
+    receipt = {
+        "status": "ok",
+        "runId": run_id,
+        "resultHandle": f"local://results/{run_id}",
+        "renderedTo": "local_html",
+        "rowCountBucket": bucket_row_count(len(out_rows), touches_sensitive=True),
+        "executionBucket": bucket_exec_ms(exec_ms),
+        "outputSchema": [
+            {"name": "department", "type": "utf8"},
+            {"name": "scan_file", "type": "utf8"},
+            {"name": "triage_finding", "type": "utf8"},
+        ],
+        "dataEgressBytes": 0,
+    }
+    return validate_egress("plan/execute_local", receipt)
 
 
 def default_local_clinical_tagger(note_text: str) -> str:

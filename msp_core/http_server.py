@@ -19,7 +19,8 @@ from typing import Any, Callable, Dict, Optional
 
 from .audit import AuditLogger
 from .egress_gate import UUID_RUN_RE, validate_egress
-from .local_ai_operator import run_local_ai_operator
+from .local_ai_operator import make_local_vlm_openai_compat_fn, run_local_ai_operator, run_local_vlm_operator
+from .synthetic import generate_synthetic_fixture
 
 _RUN_RE = re.compile(UUID_RUN_RE)
 
@@ -88,11 +89,13 @@ class MSPRouter:
                 {"name": "msp_server_discover", "description": "Stateless MSP capability manifest (0 B data egress)"},
                 {"name": "msp_structure_list", "description": "List allowlisted data sources across SQL, FHIR, and CSV"},
                 {"name": "msp_structure_describe", "description": "Export Universal Structure IR (zero rows, default-deny sensitivity)"},
+                {"name": "msp_structure_sample_synthetic", "description": "Generate 100% synthetic test fixtures from Structure IR (0 real rows)"},
                 {"name": "msp_plan_verify", "description": "Static AST + policy verification (zero execution)"},
                 {"name": "msp_plan_execute_local", "description": "Execute locally (sync or async task) -> Human-UI sink -> Zero-Data Receipt"},
                 {"name": "msp_tasks_status", "description": "Poll async task progress (0 B data egress)"},
                 {"name": "msp_tasks_cancel", "description": "Cancel async task"},
                 {"name": "msp_local_ai_execute", "description": "Run consent-gated on-prem local model operator on unstructured PHI -> Human-UI sink -> 0 B Receipt"},
+                {"name": "msp_local_vlm_execute", "description": "Run consent-gated on-prem GPU Vision model on medical scans/X-rays -> Human-UI sink -> 0 B Receipt"},
             ]
         }
 
@@ -129,11 +132,13 @@ class MSPRouter:
                 "msp_server_discover": "server/discover",
                 "msp_structure_list": "structure/list",
                 "msp_structure_describe": "structure/describe",
+                "msp_structure_sample_synthetic": "structure/sample_synthetic",
                 "msp_plan_verify": "plan/verify",
                 "msp_plan_execute_local": "plan/execute_local",
                 "msp_tasks_status": "tasks/status",
                 "msp_tasks_cancel": "tasks/cancel",
                 "msp_local_ai_execute": "local_ai/execute",
+                "msp_local_vlm_execute": "local_vlm/execute",
             }
             if tname not in alias_map:
                 return {"jsonrpc": "2.0", "id": rpc_id, "error": {"code": -32601, "message": "UNKNOWN_TOOL"}}
@@ -197,6 +202,12 @@ class MSPRouter:
 
         if method == "structure/describe":
             return {"jsonrpc": "2.0", "id": rpc_id, "result": adapter.describe_structure()}
+
+        if method == "structure/sample_synthetic":
+            rows_n = int(params.get("rowsPerEntity", 12))
+            fixture = generate_synthetic_fixture(adapter.describe_structure(), rows_per_entity=rows_n)
+            self._audit(actor, method, sid, "ok")
+            return {"jsonrpc": "2.0", "id": rpc_id, "result": fixture}
 
         if method == "plan/verify":
             plan = params.get("query") if "query" in params else params.get("plan")
@@ -275,6 +286,35 @@ class MSPRouter:
                 results_dir=self.results_dir,
                 title=title,
                 limit=int(params.get("limit", 120)),
+            )
+            self.register_run_owner(receipt["runId"], actor)
+            self._audit(actor, method, sid, "ok", run_id=receipt["runId"])
+            return {"jsonrpc": "2.0", "id": rpc_id, "result": receipt}
+
+        # Hybrid On-Prem GPU Vision Operator for medical scans/X-rays/PDFs (DPDP consent gated)
+        if method == "local_vlm/execute":
+            consent_token = str(params.get("consentToken", ""))
+            if not consent_token or self._approved_consents.get(consent_token) != "dpdp_phi_local_only":
+                self._audit(actor, method, sid, "elicitation", error_code="CONSENT_REQUIRED")
+                return {"jsonrpc": "2.0", "id": rpc_id, "result": self._make_elicitation("dpdp_phi_local_only")}
+            entity = str(params.get("entity", ""))
+            img_field = str(params.get("imageField", ""))
+            group_field = str(params.get("groupField", ""))
+            vlm_url = str(params.get("localVlmUrl", ""))
+            vlm_model = str(params.get("localVlmModel", "qwen2.5-vl"))
+            title = str(params.get("title", "On-Prem GPU Scan Triage"))[:120]
+            records = getattr(adapter, "records", {}).get(entity)
+            if records is None:
+                return {"jsonrpc": "2.0", "id": rpc_id, "error": {"code": -32021, "message": "UNKNOWN_ENTITY"}}
+            vlm_fn = make_local_vlm_openai_compat_fn(vlm_url, vlm_model)
+            receipt = run_local_vlm_operator(
+                records=records,
+                image_path_field=img_field,
+                group_field=group_field,
+                results_dir=self.results_dir,
+                vlm_fn=vlm_fn,
+                title=title,
+                limit=int(params.get("limit", 20)),
             )
             self.register_run_owner(receipt["runId"], actor)
             self._audit(actor, method, sid, "ok", run_id=receipt["runId"])

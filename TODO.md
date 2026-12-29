@@ -31,6 +31,11 @@
 - [x] Asymmetric RS256 / JWKS verification in `OAuth21Verifier` (`msp_core/auth.py`)
 - [x] Real-data end-to-end proofs on **Test 2** (Pan-India 58-city hospital dataset) & **Test 1** (TN `tn_analytics` Postgres) — **32 / 32 tests passing (`0 B` egress)**
 
+## Cycle 6: End-to-End App Build Proof & Multimodal On-Prem GPU Vision Operator
+- [x] `structure/sample_synthetic` + Zero-Data Health Profiles (`msp_core/synthetic.py`)
+- [x] Multimodal `local_vlm/execute` + `make_local_vlm_openai_compat_fn` (loopback/private-LAN-only URL guard)
+- [x] Unmodified 3-panel app (`examples/hospital_app/dashboard_app.py`) verified on synthetic DEV mirror then real Pan-India + TN Postgres + local PNG scan triage — **37 / 37 tests passing (`0 B` egress)**
+
 ## Open Community Backlog (PRs & Red-Team Issues Welcome)
 - [ ] Live India ABDM / HIE-CM consent webhook bridge
 - [ ] GraphQL & DuckDB native adapters + TypeScript/Rust MSP runtime implementations

@@ -101,3 +101,19 @@
     - Hash-chained DPDP audit log verified clean and detected a 1-word tamper immediately.
 - **Did Not Work / Real Lesson:**
   - Initially assumed `"Chennai"` would appear in TN's Top 10 districts by per-user PhonePe spend (`spend_per_user_inr`) — real data proved otherwise (smaller high-spend industrial/remittance districts outrank Chennai per user), reinforcing why assertions must test structural invariants rather than guessed data values.
+
+---
+
+## Cycle 6 — End-to-End Real App Build Proof (`sample_synthetic` + Health Profiles + Local GPU Vision Operator) (2026-12-30)
+- **Attempted:**
+  1. Built `structure/sample_synthetic` + Zero-Data Health Profiles (`nullRateBucket`, `hasDuplicates`, `formatPattern`) in `msp_core/synthetic.py` so AI agents can build and test full applications strictly on synthetic fixtures without touching production rows.
+  2. Added Multimodal Local Vision Operator (`local_vlm/execute`, `make_local_vlm_openai_compat_fn`, `run_local_vlm_operator`) in `msp_core/local_ai_operator.py` + `http_server.py`, hard-restricted to loopback / RFC 1918 private LAN via `assert_local_only_url`.
+  3. Built a standalone 3-panel app (`examples/hospital_app/dashboard_app.py`) developed against synthetic fixtures and swapped with zero code changes onto real Pan-India 58-City data, real TN `tn_analytics` Postgres, and real PNG scan images routed to a local OpenAI-compatible Vision endpoint.
+- **Worked:**
+  - **37 / 37 tests passed across Cycles 1–6 (`dataEgressBytes == 0`):**
+    - External cloud VLM URL (`https://api.openai.com/v1`) hard-blocked by `0B` Egress Gate; loopback `127.0.0.1` OpenAI-compatible VLM received real PNG scan bytes (`\x89PNG` verified) after MRTR URL-Mode DPDP consent.
+    - Exact unmodified `MSPAnalyticsApp` validated on 100% synthetic FHIR/scan fixtures in DEV mode, then rendered all 3 real PROD panels (`200 OK`, session-bound, hash-chained DPDP audit valid, `0 B` to AI).
+- **Did Not Work / Caught During Testing:**
+  1. `test_cycle6_e2e_system.py` initially omitted starting the `httpd.serve_forever` background thread, causing the test harness to block until fixed.
+  2. `synthetic.py` initially checked `phi_clinical` sensitivity before `dicom_image` field type, producing `"SYNTH_PHI_CLINICAL_1"` instead of `"synthetic://scans/scan_001.png"`. Swapped check order and re-verified cleanly.
+  3. No live NVIDIA GPU server was currently running on our test host, so the multimodal VLM wire protocol was verified against a real loopback OpenAI-compatible HTTP VLM server receiving real PNG bytes — ready to point at any live GPU (`Ollama qwen2.5vl / medgemma`, `vLLM`, `llama.cpp`, or `HG4`) by changing only `localVlmUrl`.
