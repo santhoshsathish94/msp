@@ -67,3 +67,21 @@
 - **Did Not Work / Caught by `0B` Egress Gate:**
   - **SQL-centric entity regex caught in real time:** `checkedEntities` originally reused `^[a-z_][a-z0-9_]{0,63}$`, which rejected HL7 FHIR's PascalCase resource name `'Patient'`. Fixed cleanly by separating `ENTITY_IDENT_RE` (`^[A-Za-z_][A-Za-z0-9_]{0,63}$`) from snake_case `SAFE_IDENT_RE` for output aliases.
   - **Next open frontier (Cycle 4 / Community Issues):** Real JWT/JWKS OAuth 2.1 signature validation, live Ollama/llama.cpp/HG4 adapter for `local_ai_operator.py`, Parquet/DuckDB + REST/GraphQL adapters, and `stdio` MCP 2.0 CLI entrypoint.
+
+---
+
+## Cycle 4 — OAuth 2.1 JWT + RFC 9728, Local-Only AI Guard, REST/JSONL Adapters & `stdio` CLI (2026-12-30)
+- **Attempted:**
+  1. Built pure-stdlib OAuth 2.1 HS256 JWT verifier (`msp_core/auth.py`) with RFC 8707 `aud` Resource Indicator, RFC 9207 `iss`, `exp`, and `scope` checks + RFC 9728 `/.well-known/oauth-protected-resource` discovery endpoint.
+  2. Added `make_local_openai_compat_fn` + `assert_local_only_url` in `msp_core/local_ai_operator.py` so on-prem LLM backends (Ollama / llama.cpp / vLLM / HG4) are hard-restricted to loopback/RFC 1918 private LAN hosts.
+  3. Added `RESTJsonAdapter` (internal ERP/Billing REST endpoints) and `ColumnarFileAdapter` (JSONL + optional Parquet via `pyarrow`) in `msp_core/adapters/rest_and_files.py`.
+  4. Added `msp-cli` (`msp_core/cli.py` + `pyproject.toml`) supporting both MCP 2.0 `stdio` (`python -m msp_core.cli stdio`) and Streamable HTTP (`python -m msp_core.cli serve`).
+- **Worked:**
+  - **27 / 27 tests passed across Cycles 1–4 (`0 B` data egress):**
+    - 5 data paradigms unified: PostgreSQL, HL7 FHIR R4, Tabular CSV, Internal REST JSON API, and Columnar JSONL/Parquet.
+    - Wrong `aud` and expired JWTs rejected (`401`), valid RFC 8707 JWT accepted (`200`).
+    - Public cloud LLM URL (`https://api.openai.com/v1`) hard-blocked by `0B` Egress Gate when wired to the PHI local operator; `http://127.0.0.1:11434/v1` allowed.
+    - Live `stdio` subprocess returned all 8 dual-bound MCP 2.0 MSP tools.
+- **Did Not Work / Open Community Work:**
+  - `OAuth21Verifier` currently verifies HS256 (stdlib zero-dep); asymmetric RS256/ES256 JWKS key rotation is left for community PRs / production IdP integration (e.g., Keycloak / Entra / Okta).
+  - Parquet reading requires optional `pyarrow` (`pip install pyarrow`); JSONL works out of the box with zero extra dependencies.

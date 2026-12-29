@@ -29,7 +29,7 @@
 
 ---
 
-## What Works Today (Cycles 1–3 — Verified `21 / 21` Tests, `0 B` Egress)
+## What Works Today (Cycles 1–4 — Verified `27 / 27` Tests, `0 B` Egress)
 
 | Layer | Implementation | Verified Scope |
 | :--- | :--- | :--- |
@@ -37,32 +37,37 @@
 | **Fail-Closed `0B` Egress Gate** | [msp_core/egress_gate.py](msp_core/egress_gate.py) | Strict JSON Schema validation (`additionalProperties: false`), coarsened buckets, fixed-enum `policyReason`, `dataEgressBytes == 0` |
 | **Static SQL AST Allowlist** | [msp_core/verifier.py](msp_core/verifier.py) | `sqlglot` AST allowlist (blocks `SELECT *`, `pg_stats`, `pg_stat_activity`, `pg_sleep`, `COPY`, multi-statement, `WITH RECURSIVE`, PII predicates) |
 | **Universal `msp_ast_v1` Engine** | [msp_core/ast_engine.py](msp_core/ast_engine.py) | Portable JSON plans + cross-entity joins (`Encounter ↔ Patient`) + recursive per-leaf sensitivity (`Patient.address.city` allowed vs `Patient.address.line` & `Patient.name.family` blocked) |
-| **3 Domain Adapters** | PostgreSQL ([server.py](msp_core/server.py)), HL7 FHIR R4 ([fhir_hospital.py](msp_core/adapters/fhir_hospital.py)), Tabular CSV ([tabular_csv.py](msp_core/adapters/tabular_csv.py)) | Real Estate/Hospital Postgres + Synthetic Hospital EHR FHIR R4 + Pharmacy CSV |
-| **MCP 2.0 Stateless HTTP Server** | [msp_core/http_server.py](msp_core/http_server.py) | `POST /msp` JSON-RPC 2.0 + dual-bound `tools/call` + Async `tasks/*` + MRTR URL-Mode Elicitation + OAuth 2.1 Bearer hook + localhost Human-UI sink (`GET /results/<run_id>`) |
-| **Hybrid On-Prem Local AI** | [msp_core/local_ai_operator.py](msp_core/local_ai_operator.py) | Consent-gated on-prem operator for unstructured `phi_clinical` notes — PHI never leaves firewall (`0 B` to frontier AI) |
+| **5 Domain Adapters** | PostgreSQL ([server.py](msp_core/server.py)), HL7 FHIR R4 ([fhir_hospital.py](msp_core/adapters/fhir_hospital.py)), Tabular CSV ([tabular_csv.py](msp_core/adapters/tabular_csv.py)), Internal REST API & JSONL/Parquet ([rest_and_files.py](msp_core/adapters/rest_and_files.py)) | Real Estate/Hospital Postgres + Hospital EHR FHIR R4 + Pharmacy CSV + TPA Claims REST API + Bed Census JSONL/Parquet |
+| **MCP 2.0 HTTP + `stdio` CLI** | [msp_core/http_server.py](msp_core/http_server.py) & [msp_core/cli.py](msp_core/cli.py) | `POST /msp` JSON-RPC 2.0, `msp-cli stdio`, dual-bound `tools/call`, Async `tasks/*`, MRTR URL-Mode Elicitation, `GET /results/<run_id>` |
+| **OAuth 2.1 + RFC 8707 / 9728** | [msp_core/auth.py](msp_core/auth.py) | Signed JWT `aud` (Resource Indicator), `iss`, `exp`, `scope` verification + `/.well-known/oauth-protected-resource` |
+| **Hybrid On-Prem Local AI** | [msp_core/local_ai_operator.py](msp_core/local_ai_operator.py) | Consent-gated on-prem operator (Ollama / llama.cpp / HG4) with hard loopback/private-LAN-only URL guard (`0 B` to frontier AI) |
 
 ---
 
-## Quickstart (Local Zero-Data Test)
+## Quickstart (Local Zero-Data Test & MCP 2.0 CLI)
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 
-# Run the FHIR R4 + CSV + Postgres + MCP 2.0 HTTP test suite
-# (Set MSP_TEST_DSN if testing against a local PostgreSQL database)
-python tests/test_cycle2_universal.py
+# Run all 4 test suites (Cycles 1–4)
+python tests/test_cycle3_extensions.py
+python tests/test_cycle4_production.py
+
+# Or start the MCP 2.0 server directly:
+python -m msp_core.cli stdio
+python -m msp_core.cli serve --host 127.0.0.1 --port 8765
 ```
 
 ---
 
-## Honest Limits & Open Cycle 4 Roadmap (Help Us Break It!)
+## Honest Limits & Open Community Backlog (Help Us Break It!)
 
-This project is developed in the open using **Clover Cycles** (see [GROWTH.md](GROWTH.md) for every real success *and* every failure we hit along the way). **Next open items (Cycle 4):**
-1. **Real JWT/JWKS OAuth 2.1 validation** + live ABDM/DPDP consent webhook integration.
-2. **Live on-prem LLM backend** (Ollama / llama.cpp / HG4) plugged into `local_ai_operator.py` for clinical notes & imaging.
-3. **Parquet/DuckDB & REST/GraphQL adapters** + a `stdio` MCP 2.0 CLI entrypoint (`msp-cli`).
+This project is developed in the open using **Clover Cycles** (see [GROWTH.md](GROWTH.md) for every real success *and* every failure we hit along the way). **Open items for community PRs:**
+1. **Asymmetric RS256/ES256 JWKS verification** for external IdPs (Keycloak, Entra, Okta).
+2. **Live India ABDM / HIE-CM consent webhook** integration for hospital production deployments.
+3. **GraphQL & DuckDB adapters** plus TypeScript / Rust MSP server implementations.
 
 **Found a side-channel, bypass, or schema blind spot?** Please open an issue — trying to break Zero-Data Egress is the fastest way to make MSP bulletproof.
 

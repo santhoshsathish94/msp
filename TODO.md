@@ -19,7 +19,13 @@
 - [x] Hybrid On-Prem Local AI Operator (`msp_core/local_ai_operator.py`) for consent-gated unstructured clinical notes (`0 B` to frontier AI) — verified `21 / 21` tests
 - [x] Open-source public release (`https://github.com/santhoshsathish94/msp`, MIT license, `0B` leak check passed)
 
-## Cycle 4 (Open Community Roadmap)
-- [ ] Real JWT/JWKS OAuth 2.1 signature verification + ABDM consent webhook integration
-- [ ] Plug live local on-prem LLM (Ollama / llama.cpp / HG4) into `local_ai_operator.py`
-- [ ] Add Parquet/DuckDB & REST/GraphQL adapters + `msp-cli` `stdio` MCP 2.0 entrypoint
+## Cycle 4: Production Auth, 5 Paradigms & `msp-cli` (`stdio` + HTTP)
+- [x] OAuth 2.1 HS256 JWT + RFC 8707 `aud` + RFC 9207 `iss` + RFC 9728 `/.well-known/oauth-protected-resource` (`msp_core/auth.py`)
+- [x] Local-only URL guard + OpenAI-compatible on-prem LLM backend (`Ollama / llama.cpp / HG4`) in `msp_core/local_ai_operator.py`
+- [x] Internal REST JSON API & Columnar JSONL/Parquet adapters (`msp_core/adapters/rest_and_files.py`)
+- [x] `msp-cli` (`stdio` MCP 2.0 + Streamable HTTP) + `pyproject.toml` — verified `27 / 27` tests (`0 B` egress)
+
+## Open Community Backlog (PRs & Red-Team Issues Welcome)
+- [ ] Asymmetric RS256/ES256 JWKS verification for external IdPs (Keycloak / Entra / Okta)
+- [ ] Live India ABDM / HIE-CM consent webhook bridge
+- [ ] GraphQL & DuckDB native adapters + TypeScript/Rust MSP runtime implementations

@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "msp-protocol"
+version = "0.2.1"
+description = "MSP (Model Structure Protocol) — MCP 2.0-aligned Zero-Data Egress Protocol"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+dependencies = [
+  "psycopg2-binary>=2.9.9",
+  "sqlglot>=25.0.0",
+  "jsonschema>=4.22.0",
+  "PyYAML>=6.0.1",
+]
+
+[project.scripts]
+msp-cli = "msp_core.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["msp_core*"]

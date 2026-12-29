@@ -15,13 +15,64 @@ Zero-Data Egress:
 from __future__ import annotations
 
 import html
+import ipaddress
+import json
 import time
+import urllib.parse
+import urllib.request
 import uuid
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 from .ast_engine import extract_path
-from .egress_gate import bucket_exec_ms, bucket_row_count, validate_egress
+from .egress_gate import EgressViolationError, bucket_exec_ms, bucket_row_count, validate_egress
+
+
+def assert_local_only_url(base_url: str) -> str:
+    """Hard Zero-Data Egress guard: local AI endpoints MUST resolve to loopback or RFC 1918 private LAN."""
+    parsed = urllib.parse.urlparse(base_url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme not in ("http", "https") or not host:
+        raise EgressViolationError("Invalid local AI endpoint URL")
+    if host in ("localhost", "127.0.0.1", "::1"):
+        return base_url.rstrip("/")
+    try:
+        ip = ipaddress.ip_address(host)
+        if ip.is_loopback or ip.is_private:
+            return base_url.rstrip("/")
+    except ValueError:
+        if host.endswith(".local") or host.endswith(".internal"):
+            return base_url.rstrip("/")
+    raise EgressViolationError(f"0B Egress Gate blocked external AI endpoint host '{host}' for PHI local operator")
+
+
+def make_local_openai_compat_fn(base_url: str, model: str, timeout_s: float = 15.0) -> Callable[[str], str]:
+    """Create a local-only OpenAI-compatible clinical tagger (Ollama / llama.cpp / vLLM / HG4)."""
+    safe_base = assert_local_only_url(base_url)
+
+    def _call(note_text: str) -> str:
+        req_body = json.dumps(
+            {
+                "model": model,
+                "temperature": 0.0,
+                "max_tokens": 24,
+                "messages": [
+                    {"role": "system", "content": "Return 1-3 short clinical category tags only, comma-separated. No PII."},
+                    {"role": "user", "content": note_text[:1000]},
+                ],
+            }
+        ).encode("utf-8")
+        req = urllib.request.Request(
+            f"{safe_base}/chat/completions",
+            data=req_body,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            return str(data["choices"][0]["message"]["content"]).strip()[:64]
+
+    return _call
 
 
 def default_local_clinical_tagger(note_text: str) -> str:

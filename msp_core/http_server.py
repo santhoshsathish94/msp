@@ -31,10 +31,12 @@ class MSPRouter:
         adapters: Dict[str, Any],
         results_dir: Path,
         token_validator: Optional[Callable[[str], bool]] = None,
+        oauth_metadata: Optional[Dict[str, Any]] = None,
     ) -> None:
         self.adapters = adapters
         self.results_dir = results_dir
         self.token_validator = token_validator
+        self.oauth_metadata = oauth_metadata
         self._tasks: Dict[str, Dict[str, Any]] = {}
         self._tasks_lock = threading.Lock()
         self._approved_consents: Dict[str, str] = {}
@@ -267,6 +269,14 @@ def start_http_server(router: MSPRouter, host: str = "127.0.0.1", port: int = 0)
             self.wfile.write(body)
 
         def do_GET(self) -> None:
+            if self.path == "/.well-known/oauth-protected-resource" and router.oauth_metadata is not None:
+                body = json.dumps(router.oauth_metadata).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
             if self.path.startswith("/results/"):
                 run_id = self.path.split("/results/", 1)[1].removesuffix(".html")
                 if not _RUN_RE.match(run_id):
