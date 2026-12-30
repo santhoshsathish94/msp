@@ -121,11 +121,13 @@ Can an AI build a real, complex spatial analytics web application **without ever
 
 ---
 
-## Documentation & Community
+## Documentation, Support & Contributing
 - **Interactive Walkthrough:** [https://cloverframework.com/msp/](https://cloverframework.com/msp/)
 - **Full Wire Specification:** [SPEC.md](SPEC.md) (`v0.2.1`)
+- **How to Contribute & Support:** [CONTRIBUTING.md](CONTRIBUTING.md) *(red-team Zero-Data Egress, build new adapters, test on your schema, or star & share)*
+- **Security & Side-Channel Reporting:** [SECURITY.md](SECURITY.md)
 - **Transparent Experiment & Bug Log:** [GROWTH.md](GROWTH.md) *(every success and every real failure we fixed)*
-- **Open Backlog:** [TODO.md](TODO.md) — **found a side-channel, bypass, or schema blind spot? Please open an issue!**
+- **Open Backlog:** [TODO.md](TODO.md) — `main` is protected by Pull Requests + automated `msp-ci` checks.
 
 ## License
 MIT — see [LICENSE](LICENSE).
