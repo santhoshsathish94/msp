@@ -106,9 +106,16 @@ entities:
 
 ---
 
-## Proof It Works in Reality
+## Proof It Works in Reality — Side by Side
 
-1. **Blind Zero-Data App Build Experiment:** A fresh AI agent with zero access to existing code and **0 real data rows** built a complete 38-district interactive spatial analytics web application purely from `structure/describe`, `skills/read`, `structure/sample_synthetic`, and `plan/verify`. When pointed at live PostgreSQL (`8.40 Cr` population, `2,168` official hospitals, `1,843` CBSE schools), all `15 / 15` live browser queries ran `200 OK` with `0` console errors and `dataEgressBytes == 0`.
+Can an AI build a real, complex spatial analytics web application **without ever seeing a single real row of data**? We tested the exact same Tamil Nadu 38-district analytics task two ways:
+
+| Built With Direct Data Access (Gemini Neon) | Built Blindly With MSP Only (Gemini Helium — `0 B` Data Seen) |
+| :---: | :---: |
+| ![Built with direct data access](assets/proof-direct-neon.png) | ![Built blindly with MSP only](assets/proof-msp-helium.png) |
+| Full direct DB & row access ([live demo](https://santhoshsathish94.github.io/realestate-tn/analytics.html)) | **0 MCP tools · 0 existing code · 0 real rows seen** (`88` audit-logged MSP calls, `dataEgressBytes == 0`) |
+
+1. **Blind Zero-Data App Build (Right):** A fresh **Gemini Helium** agent saw only `structure/describe`, `skills/read`, `structure/sample_synthetic`, and `plan/verify`. It built a complete 38-district Leaflet map & analytics app (`17 / 17` verified SQL queries, `0` console errors, privacy-enforced tooltips hiding PII names/addresses) that ran live on real PostgreSQL (`8.40 Cr` population, `2,168` official hospitals, `1,843` CBSE schools) — proving MSP keeps full engineering capability while keeping 100% of real data inside your firewall.
 2. **Live Local GPU Medical Scan Triage:** Hosted `Qwen/Qwen2.5-VL-3B-Instruct` on a private RTX 3090 (`:8080`) and processed a synthetic Chest X-ray report PNG locally (`5.2s` → `HIGH: Mild right lower lobe opacity suggestive of pneumonia.`) with `0` pixels leaving the GPU boundary.
 3. **Automated Security & Egress Suite (`37 / 37` passing):** Blocks `pg_stats`, `pg_stat_activity`, `pg_sleep`, `COPY`, `SELECT *`, blind-oracle PII predicates, rogue row injections, cross-user result viewing (`403`), and tampered audit logs.
 
