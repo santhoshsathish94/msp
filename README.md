@@ -1,78 +1,124 @@
-# MSP — Model Structure Protocol
+<p align="center">
+  <img src="assets/msp-logo.svg" alt="MSP — Model Structure Protocol" width="110" height="110" />
+</p>
 
-> **Structure out. Executable plan in. Zero real data ever leaves your boundary.**
+<h1 align="center">Model Structure Protocol (MSP)</h1>
 
-**MSP (Model Structure Protocol)** is an open, universal protocol — companion to **MCP 2.0 (`2026-07-28` Stateless Core)** — built for hospitals (**India DPDP Act / HIPAA**), banks, enterprises, and public institutions that want frontier AI intelligence **without sending a single row of real data across their firewall**.
+<p align="center">
+  <strong>Structure out. Executable plan in. Zero real data ever moves or gets accessed by external AI.</strong>
+</p>
+
+<p align="center">
+  <a href="https://cloverframework.com/msp/"><strong>Interactive Walkthrough (cloverframework.com/msp)</strong></a> &middot;
+  <a href="SPEC.md"><strong>Protocol Spec (v0.2.1)</strong></a> &middot;
+  <a href="#how-to-use-msp"><strong>Quickstart</strong></a> &middot;
+  <a href="GROWTH.md"><strong>Real-World Proof &amp; Growth Log</strong></a>
+</p>
+
+---
+
+## Why We Built MSP
+
+Hospitals, banks, and regulated enterprises want to use frontier AI to build dashboards, run analytics, automate workflows, and modernize systems — **but they cannot let sensitive data leave their boundary**.
+
+- Under laws like India's **DPDP Act** (up to ₹250 Cr penalty), **HIPAA**, and **GDPR**, even "anonymized" patient or customer rows can often be re-identified from age, diagnosis, date, and location.
+- Legal *"we don't train on your data"* clauses are not enough when organizations need a **technical, auditable guarantee** that external AI never accesses or receives raw records.
+
+**MSP is not here to replace MCP.**  
+MCP connects AI models to tools and context. **MSP works natively alongside MCP 2.0** (`server/discover`, `tools/call`, `tasks/*`, MRTR Elicitation, OAuth 2.1) with one focused mission: **avoiding data movement and external AI access to raw data altogether.**
+
+Because structures (tables, FHIR resource shapes, API schemas, allowed categories) are common and non-identifying, an AI rarely needs to see real rows to write exact queries, build full dashboards, or orchestrate local workflows.
+
+---
+
+## How MSP Works
 
 ```text
-[Inside Your Firewall — Real Patient / Financial / Enterprise Data]
+[Inside Your Firewall — Real Patient, Financial, or Enterprise Data]
         │
-        │  1. STRUCTURE ONLY (Universal IR: schemas, nested fields,
-        │     relations, k-anonymous safe enums, domain SKILL.md)
+        │  1. STRUCTURE ONLY (structure/describe + skills/read)
+        │     Table/FHIR/API schemas, nested sensitivity rules,
+        │     k-anonymous safe enums, & synthetic test fixtures.
+        │     0 real rows ever leave.
         ▼
-   [Frontier AI]  ── never sees a single real row, name, or rupee
+   [Frontier AI]  ── never accesses or sees a single real record
         │
-        │  2. EXECUTABLE PLAN (portable msp_ast_v1 JSON or read-only SQL)
+        │  2. EXECUTABLE PLAN (plan/verify -> plan/execute_local)
+        │     Portable msp_ast_v1 JSON or read-only SQL + UI spec.
         ▼
 [Local MSP Runtime + Fail-Closed 0B Egress Gate]
-        │  3. Verifies AST + sensitivity policy, executes locally,
-        │     renders directly to the authorized Human UI.
+        │  3. Verifies AST & sensitivity policy, executes locally,
+        │     renders directly to the authorized Human UI (session-bound),
+        │     and logs to a SHA-256 hash-chained DPDP audit ledger.
         │     Returns ONLY a Zero-Data Receipt (dataEgressBytes: 0) to AI.
 ```
 
----
-
-## Why MSP? (vs. Standard MCP)
-- **Standard MCP (`tools/call`)** is designed to return **real data rows** back into the LLM's context window, forcing organizations to rely on cloud vendor *"we won't train on your data"* clauses.
-- **MSP** uses the same modern **MCP 2.0 (`2026-07-28`) stateless core** (`server/discover`, per-request `_meta`, dual-bound `tools/list` + `tools/call` with `structuredContent`, `outputSchema`, `SKILL.md`), **but enforces Zero-Data Egress at the protocol wire level**.
-- Every outbound response passes through a deterministic, fail-closed **`0B` Egress Gate** (`additionalProperties: false`) that blocks raw rows, free-text database errors, and blind-oracle side channels before a single byte leaves.
+### What About Unstructured Scans, X-Rays & Clinical Notes?
+Structure alone cannot read pixels or handwritten doctor notes. For those fields (`phi_clinical`, `dicom_image`, `pdf_scan`), MSP requires out-of-band human DPDP consent (via MCP 2.0 **MRTR URL-Mode Elicitation**) and dispatches the file **strictly over loopback or private LAN** to a **local on-prem GPU Vision/Text model** (`local_vlm/execute` / `local_ai/execute`). Any public cloud URL is hard-blocked by the `0B` Egress Gate.
 
 ---
 
-## What Works Today (Cycles 1–6 — Verified `37 / 37` Tests, `0 B` Egress)
+## How to Use MSP
 
-| Layer | Implementation | Verified Scope |
-| :--- | :--- | :--- |
-| **Protocol Spec** | [SPEC.md](SPEC.md) (`v0.2.1`) | Stateless MCP 2.0 alignment, 6 Wire Invariants, Universal Structure IR (flat + recursive nested `children`), Threat Model |
-| **Fail-Closed `0B` Egress Gate** | [msp_core/egress_gate.py](msp_core/egress_gate.py) | Strict JSON Schema validation (`additionalProperties: false`), coarsened buckets, fixed-enum `policyReason`, `dataEgressBytes == 0` |
-| **Static SQL AST Allowlist** | [msp_core/verifier.py](msp_core/verifier.py) | `sqlglot` AST allowlist (blocks `SELECT *`, `pg_stats`, `pg_stat_activity`, `pg_sleep`, `COPY`, multi-statement, `WITH RECURSIVE`, PII predicates) |
-| **Universal `msp_ast_v1` Engine** | [msp_core/ast_engine.py](msp_core/ast_engine.py) | Portable JSON plans + cross-entity joins (`Encounter ↔ Patient`) + recursive per-leaf sensitivity (`Patient.address.city` allowed vs `Patient.address.line` & `Patient.name.family` blocked) |
-| **Synthetic Mirror & Health** | [msp_core/synthetic.py](msp_core/synthetic.py) | `structure/sample_synthetic` (100% fake fixtures for building/testing apps) + Zero-Data Health Profiles (`nullRateBucket`, `hasDuplicates`, `formatPattern`) |
-| **5 Domain Adapters** | PostgreSQL ([server.py](msp_core/server.py)), HL7 FHIR R4 ([fhir_hospital.py](msp_core/adapters/fhir_hospital.py)), Tabular CSV ([tabular_csv.py](msp_core/adapters/tabular_csv.py)), Internal REST API & JSONL/Parquet ([rest_and_files.py](msp_core/adapters/rest_and_files.py)) | Real TN Postgres + Real Pan-India 58-City dataset + Hospital EHR FHIR R4 + Pharmacy CSV + TPA Claims REST API |
-| **MCP 2.0 HTTP + `stdio` CLI** | [msp_core/http_server.py](msp_core/http_server.py) & [msp_core/cli.py](msp_core/cli.py) | `POST /msp`, `msp-cli stdio`, dual-bound `tools/call`, Async `tasks/*`, MRTR URL-Mode Elicitation, session-bound `GET /results/<run_id>` (`200`/`403`/`401`) |
-| **OAuth 2.1 RS256/HS256 + RFC 8707/9728** | [msp_core/auth.py](msp_core/auth.py) | Asymmetric RS256/JWKS & HS256 JWT `aud` (Resource Indicator), `iss`, `exp`, `scope` + `/.well-known/oauth-protected-resource` |
-| **Tamper-Evident DPDP Audit Log** | [msp_core/audit.py](msp_core/audit.py) | Append-only SHA-256 hash-chained JSONL ledger (`verify_chain()`), logs actors/runs/blocks with `0` PII |
-| **On-Prem Local Text & GPU Vision AI** | [msp_core/local_ai_operator.py](msp_core/local_ai_operator.py) | Consent-gated `local_ai/execute` (clinical notes) & `local_vlm/execute` (medical scans/X-rays via local Ollama / vLLM / HG4) — hard loopback/private-LAN-only guard (`0 B` to frontier AI) |
-| **End-to-End Example App** | [examples/hospital_app/dashboard_app.py](examples/hospital_app/dashboard_app.py) | 3-panel app built on `sample_synthetic` and swapped with 0 code changes onto live Pan-India + TN Postgres + local PNG scan triage |
-
----
-
-## Quickstart (Local Zero-Data Test & MCP 2.0 CLI)
-
+### 1. Install
 ```bash
+git clone https://github.com/santhoshsathish94/msp.git
+cd msp
 python3 -m venv .venv
 source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
+```
 
-# Run all 4 test suites (Cycles 1–4)
-python tests/test_cycle3_extensions.py
-python tests/test_cycle4_production.py
-
-# Or start the MCP 2.0 server directly:
+### 2. Run as an MCP 2.0 Server (`stdio` or Streamable HTTP)
+```bash
+# Plug directly into any MCP 2.0 desktop/IDE client over stdio:
 python -m msp_core.cli stdio
+
+# Or run as a stateless Streamable HTTP server + local Human-UI sink:
 python -m msp_core.cli serve --host 127.0.0.1 --port 8765
 ```
 
+### 3. Declare Your Data Boundary (`policy.yaml`)
+Every column defaults to **`restricted`** (default-deny). You explicitly allowlist only safe metadata (`public_meta`) and metrics (`internal_metric`), while keeping names, addresses, phones, and clinical notes locked (`pii_direct` / `phi_clinical`):
+
+```yaml
+sourceId: my_hospital_db
+kThreshold: 20
+maxLimit: 500
+
+entities:
+  encounters:
+    fields:
+      department:    { sensitivity: public_meta, profileEnum: true }
+      length_of_stay:{ sensitivity: internal_metric }
+      patient_name:  { sensitivity: pii_direct }     # Never profiled, never queried without consent
+      clinical_note: { sensitivity: phi_clinical }   # Local on-prem GPU operator only
+```
+
+### 4. Universal Across 5 Data Paradigms
+| Data Source | Adapter | Plan Language |
+| :--- | :--- | :--- |
+| **PostgreSQL / Relational SQL** | [msp_core/server.py](msp_core/server.py) + [verifier.py](msp_core/verifier.py) | Static `sqlglot` AST-verified `sql_readonly` |
+| **HL7 FHIR R4 (Hospital EHR)** | [msp_core/adapters/fhir_hospital.py](msp_core/adapters/fhir_hospital.py) | Portable `msp_ast_v1` (nested per-leaf PII/PHI + joins) |
+| **Tabular CSV** | [msp_core/adapters/tabular_csv.py](msp_core/adapters/tabular_csv.py) | Portable `msp_ast_v1` |
+| **Internal REST APIs & JSONL / Parquet** | [msp_core/adapters/rest_and_files.py](msp_core/adapters/rest_and_files.py) | Portable `msp_ast_v1` |
+| **Medical Scans, X-Rays & Clinical Notes** | [msp_core/local_ai_operator.py](msp_core/local_ai_operator.py) | Consent-gated `local_vlm/execute` & `local_ai/execute` (local GPU only) |
+
 ---
 
-## Honest Limits & Open Community Backlog (Help Us Break It!)
+## Proof It Works in Reality
 
-This project is developed in the open using **Clover Cycles** (see [GROWTH.md](GROWTH.md) for every real success *and* every failure we hit along the way). **Open items for community PRs:**
-1. **Asymmetric RS256/ES256 JWKS verification** for external IdPs (Keycloak, Entra, Okta).
-2. **Live India ABDM / HIE-CM consent webhook** integration for hospital production deployments.
-3. **GraphQL & DuckDB adapters** plus TypeScript / Rust MSP server implementations.
+1. **Blind Zero-Data App Build Experiment:** A fresh AI agent with zero access to existing code and **0 real data rows** built a complete 38-district interactive spatial analytics web application purely from `structure/describe`, `skills/read`, `structure/sample_synthetic`, and `plan/verify`. When pointed at live PostgreSQL (`8.40 Cr` population, `2,168` official hospitals, `1,843` CBSE schools), all `15 / 15` live browser queries ran `200 OK` with `0` console errors and `dataEgressBytes == 0`.
+2. **Live Local GPU Medical Scan Triage:** Hosted `Qwen/Qwen2.5-VL-3B-Instruct` on a private RTX 3090 (`:8080`) and processed a synthetic Chest X-ray report PNG locally (`5.2s` → `HIGH: Mild right lower lobe opacity suggestive of pneumonia.`) with `0` pixels leaving the GPU boundary.
+3. **Automated Security & Egress Suite (`37 / 37` passing):** Blocks `pg_stats`, `pg_stat_activity`, `pg_sleep`, `COPY`, `SELECT *`, blind-oracle PII predicates, rogue row injections, cross-user result viewing (`403`), and tampered audit logs.
 
-**Found a side-channel, bypass, or schema blind spot?** Please open an issue — trying to break Zero-Data Egress is the fastest way to make MSP bulletproof.
+---
+
+## Documentation & Community
+- **Interactive Walkthrough:** [https://cloverframework.com/msp/](https://cloverframework.com/msp/)
+- **Full Wire Specification:** [SPEC.md](SPEC.md) (`v0.2.1`)
+- **Transparent Experiment & Bug Log:** [GROWTH.md](GROWTH.md) *(every success and every real failure we fixed)*
+- **Open Backlog:** [TODO.md](TODO.md) — **found a side-channel, bypass, or schema blind spot? Please open an issue!**
 
 ## License
 MIT — see [LICENSE](LICENSE).

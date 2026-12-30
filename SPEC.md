@@ -7,15 +7,13 @@
 
 ---
 
-## 1. Why MSP Exists (MCP 2.0 vs. MSP)
+## 1. Purpose & Relationship to MCP 2.0
 
-| Dimension | MCP 2.0 (`2026-07-28`) | MSP (Model Structure Protocol) |
-| :--- | :--- | :--- |
-| **Core Architecture** | Stateless JSON-RPC 2.0, Streamable HTTP, `server/discover`, Tasks, Elicitation, Skills, OAuth 2.1 | **Same modern MCP 2.0 stateless core** — zero legacy session baggage |
-| **Data Direction** | `tools/call` returns **real data rows** back into the LLM context | Local server exports **structure + skills only** → LLM returns **executable plan** → local runtime executes & renders directly to authorized Human UI |
-| **Trust Model** | Relies on cloud LLM vendor "zero-retention / no-training" clauses | **Provable Zero-Data Egress (`dataEgressBytes == 0`)** enforced at the wire & firewall gate |
-| **Regulatory Fit** | Hard for Indian Hospitals (**DPDP Act ₹250 Cr**), HIPAA, RBI, GDPR | Compliant by construction — no personal data ever crosses to external AI |
-| **Universal Scope** | Ad-hoc per-tool schemas | Single **Universal Structure IR** (flat + recursive nested structs, spatial/reference relations, per-entity capabilities) across SQL, Parquet/Arrow, HL7 FHIR, REST/GraphQL, GIS |
+MSP is **not** a replacement for MCP. MCP connects AI models to tools and context. **MSP is a Zero-Data boundary companion built on MCP 2.0's stateless core** (`2026-07-28`) specifically for environments where raw data must **never move to or be accessed by external AI** (hospitals under India's **DPDP Act ₹250 Cr** & **HIPAA**, banks, government registries, and regulated enterprises):
+
+- **Shared Foundation:** Stateless JSON-RPC 2.0, Streamable HTTP & `stdio`, `server/discover`, per-request `_meta`, dual-bound `tools/list` + `tools/call` (`structuredContent`), `outputSchema`, `SKILL.md`, Async `tasks/*`, MRTR URL-Mode Elicitation, and OAuth 2.1 + RFC 8707 / 9728.
+- **Zero-Data Boundary:** Instead of returning real rows to an external AI context, MSP exports **structure + skills + synthetic fixtures only**, accepts **verified executable plans**, runs them locally inside the firewall, renders directly to the session-bound Human UI, and returns only a **Zero-Data Receipt (`dataEgressBytes == 0`)**.
+- **Universal Scope:** One canonical **Universal Structure IR** (flat + recursive nested structs, spatial/reference relations, per-entity capabilities) across SQL, HL7 FHIR R4, CSV/Parquet/JSONL, internal REST APIs, and consent-gated local GPU Vision/Text operators.
 
 ---
 
