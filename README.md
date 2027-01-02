@@ -62,7 +62,7 @@ Structure alone cannot read pixels or handwritten doctor notes. For those fields
 
 ### 1. Install
 ```bash
-git clone https://github.com/santhoshsathish94/msp.git
+git clone https://github.com/cloverone/msp.git
 cd msp
 python3 -m venv .venv
 source .venv/bin/activate   # Windows: .venv\Scripts\activate
@@ -113,7 +113,7 @@ Can an AI build a real, complex spatial analytics web application **without ever
 | Built With Direct Data Access (Gemini Neon) | Built Blindly With MSP Only (Gemini Helium — `0 B` Data Seen) |
 | :---: | :---: |
 | ![Built with direct data access](assets/proof-direct-neon.png) | ![Built blindly with MSP only](assets/proof-msp-helium.png) |
-| Full direct DB & row access ([live demo](https://santhoshsathish94.github.io/realestate-tn/analytics.html)) | **0 MCP tools · 0 existing code · 0 real rows seen** ([live demo](https://santhoshsathish94.github.io/realestate-tn/msp-blind.html) · `88` audit-logged MSP calls, `dataEgressBytes == 0`) |
+| Full direct DB & row access ([live demo](https://cloverone.github.io/realestate-tn/analytics.html)) | **0 MCP tools · 0 existing code · 0 real rows seen** ([live demo](https://cloverone.github.io/realestate-tn/msp-blind.html) · `88` audit-logged MSP calls, `dataEgressBytes == 0`) |
 
 1. **Blind Zero-Data App Build (Right):** A fresh **Gemini Helium** agent (lighter model, 2 blind cycles) saw only `structure/describe`, `skills/read`, `structure/sample_synthetic`, and `plan/verify`. While the left build had richer custom visuals from a larger model (**Gemini Neon**) over many iterations, the lighter Helium + MSP build still delivered **every core functional requirement** (`38` districts, `2,168` official hospitals, `1,843` CBSE schools, PhonePe trends, Top 5 picks, `17 / 17` verified SQL queries, `0` console errors) with **`0 B` real data egress** — proving MSP delivers the required work without moving data.
 2. **Live Local GPU Medical Scan Triage:** Hosted `Qwen/Qwen2.5-VL-3B-Instruct` on a private RTX 3090 (`:8080`) and processed a synthetic Chest X-ray report PNG locally (`5.2s` → `HIGH: Mild right lower lobe opacity suggestive of pneumonia.`) with `0` pixels leaving the GPU boundary.
