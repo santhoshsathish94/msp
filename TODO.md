@@ -17,7 +17,7 @@
 - [x] Cross-entity joins in `msp_ast_v1` (FHIR `Encounter <-> Patient` with per-leaf PII blocking)
 - [x] MCP 2.0 Async `tasks/*`, MRTR URL-Mode Elicitation (`local://consent/dpdp/<token>`), and OAuth 2.1 / RFC 8707 Bearer hook
 - [x] Hybrid On-Prem Local AI Operator (`msp_core/local_ai_operator.py`) for consent-gated unstructured clinical notes (`0 B` to frontier AI) — verified `21 / 21` tests
-- [x] Open-source public release (`https://github.com/santhoshsathish94/msp`, MIT license, `0B` leak check passed)
+- [x] Open-source public release (`https://github.com/santhoshtharikha/msp`, MIT license, `0B` leak check passed)
 
 ## Cycle 4: Production Auth, 5 Paradigms & `msp-cli` (`stdio` + HTTP)
 - [x] OAuth 2.1 HS256 JWT + RFC 8707 `aud` + RFC 9207 `iss` + RFC 9728 `/.well-known/oauth-protected-resource` (`msp_core/auth.py`)
