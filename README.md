@@ -46,7 +46,7 @@ Because structures (tables, FHIR resource shapes, API schemas, allowed categorie
         │  2. EXECUTABLE PLAN (plan/verify -> plan/execute_local)
         │     Portable msp_ast_v1 JSON or read-only SQL + UI spec.
         ▼
-[Local MSP Runtime + Fail-Closed 0B Egress Gate]
+[Local MSP Runtime + Fail-Closed Zero-Data Egress Gate]
         │  3. Verifies AST & sensitivity policy, executes locally,
         │     renders directly to the authorized Human UI (session-bound),
         │     and logs to a SHA-256 hash-chained DPDP audit ledger.
@@ -54,7 +54,7 @@ Because structures (tables, FHIR resource shapes, API schemas, allowed categorie
 ```
 
 ### What About Unstructured Scans, X-Rays & Clinical Notes?
-Structure alone cannot read pixels or handwritten doctor notes. For those fields (`phi_clinical`, `dicom_image`, `pdf_scan`), MSP requires out-of-band human DPDP consent (via MCP 2.0 **MRTR URL-Mode Elicitation**) and dispatches the file **strictly over loopback or private LAN** to a **local on-prem GPU Vision/Text model** (`local_vlm/execute` / `local_ai/execute`). Any public cloud URL is hard-blocked by the `0B` Egress Gate.
+Structure alone cannot read pixels or handwritten doctor notes. For those fields (`phi_clinical`, `dicom_image`, `pdf_scan`), MSP requires out-of-band human DPDP consent (via MCP 2.0 **MRTR URL-Mode Elicitation**) and dispatches the file **strictly over loopback or private LAN** to a **local on-prem GPU Vision/Text model** (`local_vlm/execute` / `local_ai/execute`). Any public cloud URL is hard-blocked by the deterministic Egress Gate.
 
 ---
 
